@@ -1,0 +1,85 @@
+name: Build Patched Windows Portable
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build patched Windows x64 portable
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Apply spaces-sync patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH="patches/0001-sync-workbuddy-spaces-on-switch.patch"
+          git apply --check "$PATCH"
+          git apply "$PATCH"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Build frontend
+        run: npm exec -- vite build
+
+      - name: Sync versions
+        run: npm run sync-version
+
+      - name: Disable updater artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 关闭 updater artifacts 生成以跳过签名（fork 无签名密钥）。
+          # 必须保留 plugins.updater 配置，否则插件初始化时 panic。
+          node -e "
+            const fs = require('fs');
+            const file = 'src-tauri/tauri.conf.json';
+            const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+            c.bundle = c.bundle || {};
+            c.bundle.createUpdaterArtifacts = false;
+            fs.writeFileSync(file, JSON.stringify(c, null, 2));
+          "
+
+      - name: Build Windows app
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx tauri build --ci --target x86_64-pc-windows-msvc \
+            --bundles msi,nsis \
+            --config src-tauri/tauri.prebuilt-frontend.conf.json
+
+      - name: Build portable archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -e "console.log(require('./package.json').version)")"
+          node scripts/release/build_windows_portable.cjs \
+            --version "$VERSION" \
+            --release-dir "target/x86_64-pc-windows-msvc/release" \
+            --output-dir "portable-assets"
+
+      - name: Upload portable archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: cockpit-patched-windows-x64-portable
+          path: portable-assets/*
+          retention-days: 14
+          if-no-files-found: error

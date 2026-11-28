@@ -1,0 +1,210 @@
+diff --git a/src-tauri/src/modules/workbuddy_session_transfer.rs b/src-tauri/src/modules/workbuddy_session_transfer.rs
+index ab5bfd2..afa3690 100644
+--- a/src-tauri/src/modules/workbuddy_session_transfer.rs
++++ b/src-tauri/src/modules/workbuddy_session_transfer.rs
+@@ -7,7 +7,7 @@
+ 
+ use rusqlite::Connection;
+ use serde_json::{Map, Value};
+-use std::collections::HashSet;
++use std::collections::{HashMap, HashSet};
+ use std::fs;
+ use std::path::{Component, Path, PathBuf};
+ use std::sync::{Mutex, OnceLock};
+@@ -25,6 +25,7 @@ pub struct WorkbuddySessionTransferReport {
+     pub updated_session_rows: usize,
+     pub scanned_workspaces: usize,
+     pub added_pins: usize,
++    pub updated_space_rows: usize,
+ }
+ 
+ #[derive(Clone, Copy)]
+@@ -126,6 +127,11 @@ fn transfer_local_sessions(
+         target_uid,
+         &backup_root.join("database"),
+     )?;
++    report.updated_space_rows += remap_workbuddy_spaces_user_id(
++        &config_dir.join("workbuddy.db"),
++        target_uid,
++        &backup_root.join("spaces-database"),
++    )?;
+     for legacy_db in [
+         electron_data_dir.join("codebuddy-sessions.vscdb"),
+         config_dir.join("codebuddy-sessions.vscdb"),
+@@ -151,14 +157,15 @@ fn transfer_local_sessions(
+     }
+ 
+     logger::log_info(&format!(
+-        "[WorkBuddy Session Transfer] 合并完成: source_uid={}, target_uid={}, workspaces={}, added={}, replaced={}, db_rows={}, pins={}",
++        "[WorkBuddy Session Transfer] 合并完成: source_uid={}, target_uid={}, workspaces={}, added={}, replaced={}, db_rows={}, pins={}, spaces={}",
+         source_uid,
+         target_uid,
+         report.scanned_workspaces,
+         report.added_conversations,
+         report.replaced_conversations,
+         report.updated_session_rows,
+-        report.added_pins
++        report.added_pins,
++        report.updated_space_rows
+     ));
+     let _ = crate::modules::backup_storage::prune_behavior_backups(
+         "workbuddy",
+@@ -442,6 +449,158 @@ fn remap_workbuddy_database_user_id(
+     Ok(changed)
+ }
+ 
++/// 把空间分组归属迁到目标账号，并合并同名空间。
++fn remap_workbuddy_spaces_user_id(
++    db_path: &Path,
++    target_uid: &str,
++    backup_root: &Path,
++) -> Result<usize, String> {
++    if !db_path.is_file() {
++        return Ok(0);
++    }
++    reject_symlink_if_exists(db_path)?;
++    let mut connection = Connection::open(db_path)
++        .map_err(|e| format!("打开 WorkBuddy 空间数据库失败: path={}, error={}", db_path.display(), e))?;
++    connection
++        .busy_timeout(Duration::from_secs(5))
++        .map_err(|e| format!("设置数据库超时失败: {}", e))?;
++
++    let has_spaces: bool = connection
++        .query_row(
++            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='spaces')",
++            [],
++            |r| r.get(0),
++        )
++        .map_err(|e| format!("检查空间表失败: {}", e))?;
++    if !has_spaces {
++        return Ok(0);
++    }
++    let has_folders: bool = connection
++        .query_row(
++            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='space_folders')",
++            [],
++            |r| r.get(0),
++        )
++        .map_err(|e| format!("检查空间目录表失败: {}", e))?;
++
++    // 活跃空间用 deleted_at=-1（不同于 sessions 的 NULL）
++    let mut stmt = connection
++        .prepare(
++            "SELECT id, user_id, name, updated_at, \
++                    (SELECT COUNT(*) FROM sessions WHERE space_id=spaces.id AND deleted_at IS NULL) \
++             FROM spaces WHERE deleted_at=-1",
++        )
++        .map_err(|e| format!("查询空间列表失败: {}", e))?;
++    let rows = stmt
++        .query_map([], |r| {
++            Ok((
++                r.get::<_, String>(0)?,
++                r.get::<_, String>(1)?,
++                r.get::<_, String>(2)?,
++                r.get::<_, i64>(3)?,
++                r.get::<_, usize>(4)?,
++            ))
++        })
++        .map_err(|e| format!("读取空间列表失败: {}", e))?;
++    let mut by_name: HashMap<String, Vec<(String, String, i64, usize)>> = HashMap::new();
++    for row in rows {
++        let (id, uid, name, updated_at, sessions) =
++            row.map_err(|e| format!("解析空间记录失败: {}", e))?;
++        by_name.entry(name).or_default().push((id, uid, updated_at, sessions));
++    }
++    drop(stmt);
++
++    // 同名合并仅在涉及迁入空间时进行；保留会话多、更新新的那份
++    let mut merge_pairs: Vec<(String, String)> = Vec::new();
++    for group in by_name.values() {
++        if group.len() < 2 || !group.iter().any(|(_, uid, _, _)| uid != target_uid) {
++            continue;
++        }
++        let mut sorted = group.clone();
++        sorted.sort_by(|a, b| (b.3, b.2).cmp(&(a.3, a.2)));
++        let keep = sorted[0].0.clone();
++        for (drop_id, _, _, _) in sorted.iter().skip(1) {
++            merge_pairs.push((keep.clone(), drop_id.clone()));
++        }
++    }
++
++    let foreign: usize = connection
++        .query_row(
++            "SELECT COUNT(*) FROM spaces WHERE user_id!=?1 AND deleted_at=-1",
++            [target_uid],
++            |r| r.get(0),
++        )
++        .map_err(|e| format!("读取空间归属失败: {}", e))?;
++    let dangling: usize = connection
++        .query_row(
++            "SELECT COUNT(*) FROM sessions WHERE user_id=?1 AND deleted_at IS NULL \
++             AND space_id IS NOT NULL AND space_id NOT IN \
++             (SELECT id FROM spaces WHERE user_id=?1 AND deleted_at=-1)",
++            [target_uid],
++            |r| r.get(0),
++        )
++        .map_err(|e| format!("读取空间引用失败: {}", e))?;
++
++    if foreign == 0 && merge_pairs.is_empty() && dangling == 0 {
++        return Ok(0);
++    }
++
++    fs::create_dir_all(backup_root)
++        .map_err(|e| format!("创建备份目录失败: path={}, error={}", backup_root.display(), e))?;
++    backup_sqlite_database(db_path, backup_root)?;
++
++    let now_ms = SystemTime::now()
++        .duration_since(UNIX_EPOCH)
++        .unwrap_or_default()
++        .as_millis() as i64;
++    let tx = connection
++        .transaction()
++        .map_err(|e| format!("开启事务失败: {}", e))?;
++    for (keep, drop_id) in &merge_pairs {
++        tx.execute(
++            "UPDATE sessions SET space_id=?1 WHERE space_id=?2",
++            rusqlite::params![keep, drop_id],
++        )
++        .map_err(|e| format!("重映射会话空间引用失败: {}", e))?;
++        if has_folders {
++            tx.execute(
++                "INSERT OR IGNORE INTO space_folders (space_id, path, sort_order) \
++                 SELECT ?1, path, sort_order FROM space_folders WHERE space_id=?2",
++                rusqlite::params![keep, drop_id],
++            )
++            .map_err(|e| format!("合并空间目录失败: {}", e))?;
++            tx.execute(
++                "DELETE FROM space_folders WHERE space_id=?1",
++                rusqlite::params![drop_id],
++            )
++            .map_err(|e| format!("清理空间目录失败: {}", e))?;
++        }
++        tx.execute(
++            "UPDATE spaces SET deleted_at=?1 WHERE id=?2",
++            rusqlite::params![now_ms, drop_id],
++        )
++        .map_err(|e| format!("软删除重复空间失败: {}", e))?;
++    }
++
++    let changed = tx
++        .execute(
++            "UPDATE spaces SET user_id=?1 WHERE user_id!=?1 AND deleted_at=-1",
++            [target_uid],
++        )
++        .map_err(|e| format!("更新空间归属失败: {}", e))?;
++    tx.execute(
++        "UPDATE sessions SET space_id=NULL WHERE user_id=?1 AND deleted_at IS NULL \
++         AND space_id IS NOT NULL AND space_id NOT IN \
++         (SELECT id FROM spaces WHERE user_id=?1 AND deleted_at=-1)",
++        [target_uid],
++    )
++    .map_err(|e| format!("清理失效空间引用失败: {}", e))?;
++    tx.commit()
++        .map_err(|e| format!("提交事务失败: {}", e))?;
++
++    Ok(merge_pairs.len() + changed)
++}
++
+ fn backup_sqlite_database(db_path: &Path, backup_root: &Path) -> Result<(), String> {
+     for suffix in ["", "-wal", "-shm"] {
+         let source = if suffix.is_empty() {

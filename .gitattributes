@@ -1,0 +1,5 @@
+# 补丁与 shell 脚本必须保持 LF，否则 Windows 下 git apply 会因 CRLF 失败
+*.patch text eol=lf
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
