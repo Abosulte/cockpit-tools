@@ -101,7 +101,7 @@ index 8b5f3e7e..c197ea11 100644
 +    let mut stmt = connection
 +        .prepare(space_sql)
 +        .map_err(|error| format!("读取 WorkBuddy 空间列表失败: {error}"))?;
-+    let rows = stmt
++    let mut rows = stmt
 +        .query_map([target_uid], |row| {
 +            Ok((
 +                row.get::<_, String>(0)?,
