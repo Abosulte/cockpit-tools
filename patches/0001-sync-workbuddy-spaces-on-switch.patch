@@ -1,5 +1,5 @@
 diff --git a/src-tauri/src/modules/workbuddy_session_transfer.rs b/src-tauri/src/modules/workbuddy_session_transfer.rs
-index 8b5f3e7e..c197ea11 100644
+index bc8529fc..108efcd9 100644
 --- a/src-tauri/src/modules/workbuddy_session_transfer.rs
 +++ b/src-tauri/src/modules/workbuddy_session_transfer.rs
 @@ -8,7 +8,7 @@
@@ -19,7 +19,7 @@ index 8b5f3e7e..c197ea11 100644
      pub backup_dir: Option<PathBuf>,
  }
  
-@@ -181,6 +182,11 @@ fn transfer_local_sessions_with_namespace(
+@@ -182,6 +183,11 @@ fn transfer_local_sessions_with_namespace(
              target_uid,
              &backup_root.join("database"),
          )?;
@@ -31,7 +31,7 @@ index 8b5f3e7e..c197ea11 100644
          for legacy_db in [
              electron_data_dir.join("codebuddy-sessions.vscdb"),
              config_dir.join("codebuddy-sessions.vscdb"),
-@@ -225,7 +231,7 @@ fn transfer_local_sessions_with_namespace(
+@@ -226,7 +232,7 @@ fn transfer_local_sessions_with_namespace(
      report.backup_dir = backup_dir;
  
      logger::log_info(&format!(
@@ -40,7 +40,7 @@ index 8b5f3e7e..c197ea11 100644
          backup_namespace,
          source_uid,
          target_uid,
-@@ -233,7 +239,8 @@ fn transfer_local_sessions_with_namespace(
+@@ -234,7 +240,8 @@ fn transfer_local_sessions_with_namespace(
          report.added_conversations,
          report.replaced_conversations,
          report.updated_session_rows,
@@ -50,7 +50,7 @@ index 8b5f3e7e..c197ea11 100644
      ));
      if report.backup_dir.is_some() {
          let _ = crate::modules::backup_storage::prune_behavior_backups(backup_namespace, &scope);
-@@ -535,6 +542,168 @@ fn remap_workbuddy_database_user_id(
+@@ -561,6 +568,168 @@ fn remap_workbuddy_database_user_id(
      Ok(changed)
  }
  
@@ -149,7 +149,7 @@ index 8b5f3e7e..c197ea11 100644
 +        .query_row(
 +            "SELECT COUNT(*) FROM sessions WHERE user_id = ?1 \
 +             AND (deleted_at IS NULL OR deleted_at = -1) AND space_id IS NOT NULL \
-+             AND space_id NOT IN \
++             AND space_id != '-1' AND space_id NOT IN \
 +             (SELECT id FROM spaces WHERE user_id = ?1 AND (deleted_at IS NULL OR deleted_at = -1))",
 +            [target_uid],
 +            |row| row.get(0),
@@ -200,7 +200,7 @@ index 8b5f3e7e..c197ea11 100644
 +            transaction.execute(
 +                "UPDATE sessions SET space_id = NULL WHERE user_id = ?1 \
 +                 AND (deleted_at IS NULL OR deleted_at = -1) AND space_id IS NOT NULL \
-+                 AND space_id NOT IN \
++                 AND space_id != '-1' AND space_id NOT IN \
 +                 (SELECT id FROM spaces WHERE user_id = ?1 AND (deleted_at IS NULL OR deleted_at = -1))",
 +                [target_uid],
 +            )?;
@@ -219,10 +219,40 @@ index 8b5f3e7e..c197ea11 100644
  fn remap_legacy_database_user_id(
      db_path: &Path,
      source_uid: &str,
-@@ -862,6 +1031,66 @@ mod tests {
-         assert_eq!(deleted_owner, "source", "deleted spaces must stay untouched");
-     }
- 
+@@ -763,3 +932,101 @@ fn workbuddy_error(error: String) -> String {
+         .replace("CodeBuddy 目标", "WorkBuddy 目标")
+         .replace("CodeBuddy conversationId", "WorkBuddy conversationId")
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::sync::atomic::{AtomicU64, Ordering};
++
++    static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);
++
++    struct TestDir(PathBuf);
++
++    impl TestDir {
++        fn new() -> Self {
++            let id = NEXT_TEST_DIR.fetch_add(1, Ordering::Relaxed);
++            let path = std::env::temp_dir().join(format!(
++                "cockpit-workbuddy-spaces-test-{}-{}",
++                std::process::id(),
++                id
++            ));
++            let _ = fs::remove_dir_all(&path);
++            fs::create_dir_all(&path).unwrap();
++            Self(path)
++        }
++    }
++
++    impl Drop for TestDir {
++        fn drop(&mut self) {
++            let _ = fs::remove_dir_all(&self.0);
++        }
++    }
++
 +    #[test]
 +    fn merges_duplicate_spaces_and_clears_dangling_references() {
 +        let temp = TestDir::new();
@@ -237,6 +267,7 @@ index 8b5f3e7e..c197ea11 100644
 +                     INSERT INTO sessions VALUES ('s1','target','keep',-1);
 +                     INSERT INTO sessions VALUES ('s2','target','drop',-1);
 +                     INSERT INTO sessions VALUES ('s3','target','missing',-1);
++                     INSERT INTO sessions VALUES ('s4','target','-1',-1);
 +                     INSERT INTO spaces VALUES ('keep','target','same',20,-1);
 +                     INSERT INTO spaces VALUES ('drop','target','same',10,-1);
 +                     INSERT INTO spaces VALUES ('other','target','other',5,-1);
@@ -260,12 +291,19 @@ index 8b5f3e7e..c197ea11 100644
 +        let dangling: usize = connection
 +            .query_row(
 +                "SELECT COUNT(*) FROM sessions WHERE space_id IS NOT NULL \
++                 AND space_id != '-1' \
 +                 AND space_id NOT IN (SELECT id FROM spaces WHERE deleted_at = -1)",
 +                [],
 +                |row| row.get(0),
 +            )
 +            .unwrap();
 +        assert_eq!(dangling, 0);
++        let no_space: Option<String> = connection
++            .query_row("SELECT space_id FROM sessions WHERE id = 's4'", [], |row| {
++                row.get(0)
++            })
++            .unwrap();
++        assert_eq!(no_space.as_deref(), Some("-1"), "sentinel space_id must survive");
 +        let drop_deleted: i64 = connection
 +            .query_row("SELECT deleted_at FROM spaces WHERE id = 'drop'", [], |row| {
 +                row.get(0)
@@ -282,7 +320,4 @@ index 8b5f3e7e..c197ea11 100644
 +        assert_eq!(folders, 2);
 +        assert!(temp.0.join("backup/workbuddy.db").is_file());
 +    }
-+
-     #[test]
-     fn transfers_local_pins_after_session_remap_without_changing_target_order() {
-         let temp = TestDir::new();
++}
