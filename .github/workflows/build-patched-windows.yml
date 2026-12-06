@@ -66,6 +66,12 @@ jobs:
             --bundles msi,nsis \
             --config src-tauri/tauri.prebuilt-frontend.conf.json
 
+      - name: Build bundled CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --package cockpit-cli --target x86_64-pc-windows-msvc
+
       - name: Build portable archive
         shell: bash
         run: |
