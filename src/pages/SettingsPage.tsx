@@ -1,3 +1,4 @@
+import type { AntigravityAutoSwitchFamilyConfig } from '../components/AntigravityAutoSwitchFamilySettings';
 import { readAntigravityDesktopSettings, type AntigravityDesktopSettings } from '../components/antigravity/AntigravityDesktopSettings';
 import {
   hasActiveWakeupQuotaReset,
@@ -22,6 +23,8 @@ import {
   type CodexAccountGroup,
 } from '../services/codexAccountGroupService';
 import { usePlatformRuntimeSupport } from '../hooks/usePlatformRuntimeSupport';
+import { useAntigravityQuotaCapsuleSyncStatus } from '../hooks/useAntigravityQuotaCapsuleSyncStatus';
+import { useAntigravityRuntimeTarget } from '../hooks/useAntigravityRuntimeTarget';
 import { usePlatformLayoutStore } from '../stores/usePlatformLayoutStore';
 import { useSideNavLayoutStore } from '../stores/useSideNavLayoutStore';
 import {
@@ -62,6 +65,7 @@ import {
   type CurrentAccountRefreshPlatform,
   CURRENT_ACCOUNT_REFRESH_PREFERENCES_CHANGED_EVENT,
   loadCurrentAccountRefreshMinutesMap,
+  resolveCurrentAccountRefreshDescription,
   saveCurrentAccountRefreshMinutesMap,
   loadAccountRefreshOverrides,
   setAccountRefreshMinutes,
@@ -121,9 +125,6 @@ interface NetworkConfig {
   report_actual_port: number | null;
   report_default_port: number;
   report_token: string;
-  global_proxy_enabled: boolean;
-  global_proxy_url: string;
-  global_proxy_no_proxy: string;
 }
 
 interface DiagnosticsConfig {
@@ -273,6 +274,10 @@ interface GeneralConfig extends AntigravityDesktopSettings {
   codex_hide_relay_quota?: boolean;
   top_right_ad_visible?: boolean;
   antigravity_dual_switch_no_restart_enabled: boolean;
+  auto_switch_claude_enabled?: boolean;
+  auto_switch_claude_threshold?: number | null;
+  auto_switch_antigravity_enabled?: boolean;
+  auto_switch_antigravity_threshold?: number | null;
   auto_switch_enabled: boolean;
   auto_switch_threshold: number;
   auto_switch_window_thresholds_enabled?: boolean;
@@ -356,6 +361,7 @@ export type MenuBarQuotaPlatform = PlatformId | "claude_cli";
 const FALLBACK_PLATFORM_SETTINGS_ORDER: Record<PlatformId, number> = {
   antigravity: 0,
   antigravity_ide: 1,
+  gemini_desktop: 24,
   codex: 2,
   codex_api_service: 3,
   claude_manager: 4,
@@ -747,6 +753,11 @@ export function useSettingsPageController() {
   const [codexAutoRestoreTakeoverOnLaunch, setCodexAutoRestoreTakeoverOnLaunch] = useState(true);
   const [antigravityLaunchOnSwitch, setAntigravityLaunchOnSwitch] = useState(true);
   const [antigravityDesktopSettings, setAntigravityDesktopSettings] = useState(readAntigravityDesktopSettings);
+  const antigravityRuntimeTarget = useAntigravityRuntimeTarget();
+  const antigravityQuotaCapsuleSyncActive = useAntigravityQuotaCapsuleSyncStatus(
+    antigravityDesktopSettings.antigravity_desktop_quota_capsule_enabled,
+    antigravityRuntimeTarget,
+  );
   const [codexRestartSpecifiedAppOnSwitch, setCodexRestartSpecifiedAppOnSwitch] = useState(false);
   const [codexLocalAccessEntryVisible, setCodexLocalAccessEntryVisible] = useState(true);
   const [codexHideRelayQuota, setCodexHideRelayQuota] = useState(false);
@@ -754,6 +765,7 @@ export function useSettingsPageController() {
   const [antigravityDualSwitchNoRestartEnabled, setAntigravityDualSwitchNoRestartEnabled] = useState(false);
   const [autoSwitchEnabled, setAutoSwitchEnabled] = useState(false);
   const [autoSwitchThreshold, setAutoSwitchThreshold] = useState('20');
+  const [agFamilySettings, setAgFamilySettings] = useState<AntigravityAutoSwitchFamilyConfig>({});
   const [agWindowThresholdsEnabled, setAgWindowThresholdsEnabled] = useState(false);
   const [agFiveHourThreshold, setAgFiveHourThreshold] = useState('5');
   const [agWeeklyThreshold, setAgWeeklyThreshold] = useState('5');
@@ -1034,9 +1046,6 @@ export function useSettingsPageController() {
   const [reportDefaultPort, setReportDefaultPort] = useState(18081);
   const [reportToken, setReportToken] = useState('');
   const [reportActiveToken, setReportActiveToken] = useState('');
-  const [globalProxyEnabled, setGlobalProxyEnabled] = useState(false);
-  const [globalProxyUrl, setGlobalProxyUrl] = useState('');
-  const [globalProxyNoProxy, setGlobalProxyNoProxy] = useState('');
   const reportRawPreviewUrl = reportActualPort && reportActiveToken
     ? `http://127.0.0.1:${reportActualPort}/report?token=${encodeURIComponent(reportActiveToken)}`
     : '';
@@ -1222,7 +1231,8 @@ export function useSettingsPageController() {
       codex_oauth_app_version: codexOAuthAppVersion.trim(),
       claude_app_path: claudeAppPath,
       claude_app_scan_roots: claudeAppScanRoots,
-      claude_share_code_sessions_on_switch: isMacOS ? claudeShareCodeSessionsOnSwitch : undefined,
+      claude_share_code_sessions_on_switch:
+        isMacOS || isWindows ? claudeShareCodeSessionsOnSwitch : undefined,
       codex_specified_app_path: codexSpecifiedAppPath,
       vscode_app_path: vscodeAppPath,
       windsurf_app_path: windsurfAppPath,
@@ -1267,6 +1277,7 @@ export function useSettingsPageController() {
       codex_hide_relay_quota: codexHideRelayQuota,
       top_right_ad_visible: topRightAdVisible,
       antigravity_dual_switch_no_restart_enabled: antigravityDualSwitchNoRestartEnabled,
+      ...agFamilySettings,
       auto_switch_enabled: autoSwitchEnabled,
       auto_switch_threshold: Number.isNaN(parsedAutoSwitchThreshold)
         ? 20
@@ -1463,6 +1474,7 @@ export function useSettingsPageController() {
     menuBarQuotaPlatform,
     menuBarAntigravityMetric,
     isMacOS,
+    isWindows,
     floatingCardShowOnStartup,
     startupMinimized,
     rememberMainWindowState,
@@ -1529,6 +1541,7 @@ export function useSettingsPageController() {
     antigravityDualSwitchNoRestartEnabled,
     autoSwitchEnabled,
     autoSwitchThreshold,
+    agFamilySettings,
     agWindowThresholdsEnabled,
     agFiveHourThreshold,
     agWeeklyThreshold,
@@ -1898,6 +1911,12 @@ export function useSettingsPageController() {
       setAntigravityDualSwitchNoRestartEnabled(
         config.antigravity_dual_switch_no_restart_enabled ?? false
       );
+      setAgFamilySettings({
+        auto_switch_claude_enabled: config.auto_switch_claude_enabled ?? true,
+        auto_switch_claude_threshold: config.auto_switch_claude_threshold ?? null,
+        auto_switch_antigravity_enabled: config.auto_switch_antigravity_enabled ?? true,
+        auto_switch_antigravity_threshold: config.auto_switch_antigravity_threshold ?? null,
+      });
       setAutoSwitchEnabled(config.auto_switch_enabled ?? false);
       setAutoSwitchThreshold(String(config.auto_switch_threshold ?? 20));
       setAgWindowThresholdsEnabled(config.auto_switch_window_thresholds_enabled ?? false);
@@ -2017,9 +2036,6 @@ export function useSettingsPageController() {
       setReportDefaultPort(config.report_default_port);
       setReportToken(config.report_token || '');
       setReportActiveToken(config.report_enabled ? config.report_token.trim() : '');
-      setGlobalProxyEnabled(Boolean(config.global_proxy_enabled));
-      setGlobalProxyUrl(config.global_proxy_url || '');
-      setGlobalProxyNoProxy(config.global_proxy_no_proxy || '');
       setNeedsRestart(false);
     } catch (err) {
       console.error('加载网络配置失败:', err);
@@ -2091,13 +2107,6 @@ export function useSettingsPageController() {
         alert(t('settings.network.reportTokenRequired'));
         return;
       }
-      const normalizedGlobalProxyUrl = globalProxyUrl.trim();
-      const normalizedGlobalProxyNoProxy = globalProxyNoProxy.trim();
-      if (globalProxyEnabled && !normalizedGlobalProxyUrl) {
-        alert(t('settings.network.proxyUrlRequired'));
-        return;
-      }
-
       const result = await invoke<{
         needsRestart: boolean;
         reportActualPort: number | null;
@@ -2108,9 +2117,6 @@ export function useSettingsPageController() {
         reportEnabled,
         reportPort: reportPortNum,
         reportToken: normalizedToken,
-        globalProxyEnabled,
-        globalProxyUrl: normalizedGlobalProxyUrl,
-        globalProxyNoProxy: normalizedGlobalProxyNoProxy,
       });
       
       setReportActualPort(result.reportActualPort);
@@ -2588,12 +2594,11 @@ export function useSettingsPageController() {
         <div className="row-label">
           <div className="row-title">{t('settings.general.currentAccountRefreshTitle')}</div>
           <div className="row-desc">
-            {currentRefreshAvailable
-              ? t('settings.general.currentAccountRefreshItemDesc')
-              : t(
-                'settings.general.currentAccountRefreshRequiresAutoRefresh',
-                '需先开启“配额自动刷新”后，才能设置当前账号刷新。',
-              )}
+            {t(resolveCurrentAccountRefreshDescription({
+              platform,
+              autoRefreshAvailable: currentRefreshAvailable,
+              quotaCapsuleSyncActive: antigravityQuotaCapsuleSyncActive,
+            }))}
           </div>
         </div>
         <div className="row-control">
@@ -3372,6 +3377,8 @@ export function useSettingsPageController() {
     autoSwitchEnabled,
     autoSwitchSelectedAccountIds,
     autoSwitchThreshold,
+    agFamilySettings,
+    setAgFamilySettings,
     agWindowThresholdsEnabled,
     agFiveHourThreshold,
     agWeeklyThreshold,
@@ -3462,9 +3469,6 @@ export function useSettingsPageController() {
     ghcpQuotaAlertThreshold,
     ghcpQuotaAlertThresholdCustomMode,
     ghcpQuotaAlertThresholdIsPreset,
-    globalProxyEnabled,
-    globalProxyNoProxy,
-    globalProxyUrl,
     grokAutoRefresh,
     grokCliPath,
     grokCliSaving,
@@ -3663,9 +3667,6 @@ export function useSettingsPageController() {
     setGhcpQuotaAlertEnabled,
     setGhcpQuotaAlertThreshold,
     setGhcpQuotaAlertThresholdCustomMode,
-    setGlobalProxyEnabled,
-    setGlobalProxyNoProxy,
-    setGlobalProxyUrl,
     setGrokAutoRefresh,
     setGrokCliPath,
     setGrokCliStatusError,
