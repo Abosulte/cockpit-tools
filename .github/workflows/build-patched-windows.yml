@@ -1,4 +1,4 @@
-name: Build Patched Windows Portable
+name: Build Patched Clients
 
 on:
   workflow_dispatch:
@@ -87,5 +87,74 @@ jobs:
         with:
           name: cockpit-patched-windows-x64-portable
           path: portable-assets/*
+          retention-days: 14
+          if-no-files-found: error
+
+  linux-deb:
+    name: Build patched Linux x64 deb
+    # 与上游 x86_64 发布包一致，用 22.04 构建以兼容 24.04 及更老系统。
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Apply spaces-sync patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH="patches/0001-sync-workbuddy-spaces-on-switch.patch"
+          git apply --check "$PATCH"
+          git apply "$PATCH"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libssl-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf pkg-config libsoup-3.0-dev javascriptcoregtk-4.1 libjavascriptcoregtk-4.1-dev libnm-dev xdg-utils
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Build frontend
+        run: npm exec -- vite build
+
+      - name: Sync versions
+        run: npm run sync-version
+
+      - name: Disable updater artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          # fork 无签名密钥；只关 artifacts，不能删 plugins.updater（会 panic）。
+          node -e "
+            const fs = require('fs');
+            const file = 'src-tauri/tauri.conf.json';
+            const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+            c.bundle = c.bundle || {};
+            c.bundle.createUpdaterArtifacts = false;
+            fs.writeFileSync(file, JSON.stringify(c, null, 2));
+          "
+
+      - name: Build Linux deb
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx tauri build --ci --bundles deb \
+            --config src-tauri/tauri.prebuilt-frontend.conf.json
+
+      - name: Upload deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cockpit-patched-linux-x64-deb
+          path: target/release/bundle/deb/*.deb
           retention-days: 14
           if-no-files-found: error
