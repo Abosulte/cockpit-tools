@@ -483,7 +483,12 @@ pub fn run() {
             tauri::async_runtime::spawn(modules::account_usage_attribution::run());
             modules::codex_reset_automation::schedule_migration();
             tauri::async_runtime::spawn(modules::codex_subscription_refresh::run());
-            tauri::async_runtime::spawn(modules::codex_proxy_desktop_router::restore_on_startup());
+            tauri::async_runtime::spawn(async {
+                modules::codex_proxy_desktop_router::restore_on_startup().await;
+                // T3 providers also need their stable entries after a host restart,
+                // independently of whether composer UI injection is enabled.
+                modules::t3code_provider_bindings::schedule_codex_proxy_sync();
+            });
             tauri::async_runtime::spawn(modules::ssh_server::run_api_service_sync());
 
             // 启动 WebSocket 服务（使用 Tauri 的 async runtime）
@@ -1489,6 +1494,9 @@ pub fn run() {
             commands::codebuddy_cli::codebuddy_cli_remove_instance,
             commands::codebuddy_cli::codebuddy_cli_launch,
             commands::codebuddy_cli::codebuddy_cli_launch_command,
+            commands::codebuddy_cli::codebuddy_cli_terminal_follow_status,
+            commands::codebuddy_cli::codebuddy_cli_terminal_follow_install,
+            commands::codebuddy_cli::codebuddy_cli_terminal_follow_uninstall,
             commands::codebuddy_session::codebuddy_list_sessions,
             commands::codebuddy_session::codebuddy_list_session_overview,
             commands::codebuddy_session::workbuddy_rebind_workspace,
@@ -1986,6 +1994,7 @@ pub fn run() {
             commands::antigravity_token_usage::antigravity_get_token_usage_settings,
             commands::antigravity_token_usage::antigravity_set_token_usage_data_dir,
             commands::antigravity_token_usage::antigravity_set_rehydrate_enabled,
+            commands::antigravity_token_usage::antigravity_analyze_quota_capacity,
         ])
         .build(context)
         .expect("error while building tauri application");

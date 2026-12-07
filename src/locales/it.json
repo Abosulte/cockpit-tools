@@ -158,6 +158,10 @@
     "effort": "Ragionamento",
     "concurrency": "Lavori paralleli",
     "prompt": "Istruzione",
+    "pinPrompt": "Fissa la domanda personalizzata",
+    "replacePinnedPrompt": "Sostituisci la domanda fissata",
+    "unpinPrompt": "Rimuovi il fissaggio della domanda",
+    "savePromptFailed": "Impossibile salvare la domanda personalizzata. Riprova.",
     "accounts": "Account di prova",
     "accountHelp": "I test inviano richieste e consumano la quota di ogni account. Sono esclusi gli account con chiave API o con sola sessione web.",
     "emptyAccounts": "Nessun account idoneo",
@@ -2862,6 +2866,7 @@
       "joiner": ", ​",
       "moreItems": "{{items}} ({{total}} elementi)",
       "quotaReset": "Risveglio al reset quota",
+      "quotaResetCooldown": "Reset quota · intervallo minimo {{minutes}} min",
       "crontab": "Crontab: {{expr}}​",
       "daily": "Giornaliero {{times}}{{suffix}}",
       "weekly": "Settimanale {{days}} {{times}}{{suffix}}",
@@ -2944,6 +2949,7 @@
       "acpTokenLimit": "ACP usa il limite di output della CLI.",
       "transportClientless": "Senza client",
       "modelSelect": "Selezione modelli",
+      "targetNotListed": "Non presente nell’elenco attuale",
       "modelHint": "Nello stesso gruppo di quota, scegli un solo modello. Più modelli si attivano in sequenza.",
       "modelsEmpty": "Nessun modello consigliato",
       "accountSelect": "Selezione account",
@@ -2978,6 +2984,9 @@
       "crontabPreviewEmpty": "Inserisci un'espressione Crontab valida",
       "weeklyQuotaResetOnly": "Riattiva solo dopo il ripristino della quota settimanale",
       "weeklyQuotaResetHint": "Ogni account selezionato viene riattivato quando si ripristina la sua quota settimanale.",
+      "quotaResetCooldownLabel": "Intervallo minimo di risveglio",
+      "quotaResetCooldownHint": "Intervallo minimo tra risvegli al reset ordinario della quota: {{min}} minuti. Non si applica ai reset settimanali.",
+      "quotaResetCooldownInvalid": "Inserisci un numero intero di minuti da {{min}} a {{max}}.",
       "timeWindowEnabled": "Abilita finestra temporale",
       "timeWindowHint": "Se abilitato, il reset quota si attiva solo nella finestra; fuori usa orari fissi.",
       "timeWindow": "Finestra attiva reset quota",
@@ -6019,7 +6028,9 @@
       "serverList": "Server",
       "serverListLead": "Scegli le destinazioni della sincronizzazione (selezione multipla)",
       "serverCount": "{{count}} server",
-      "autoSyncBadge": "Automatico"
+      "autoSyncBadge": "Automatico",
+      "builtinOpenaiRelay": "Le chat esistenti continuano a funzionare (relay openai integrato)",
+      "builtinOpenaiRelayHint": "Durante la sincronizzazione di una chiave API di terze parti, mantiene il fornitore openai integrato puntandolo sul relay, così le chat esistenti smettono di restituire 401. Tornando a ChatGPT l'impostazione viene rimossa."
     },
     "accounts": {
       "showRelayQuota": "Mostra quota relay",
@@ -8362,6 +8373,12 @@
     }
   },
   "codebuddyCli": {
+    "followTitle": "Il terminale segue l’account",
+    "followHint": "Facoltativo: il comando codebuddy senza argomenti in PowerShell usa l’account selezionato in Cockpit. Le chiamate con argomenti continuano a usare la CLI originale. Disattiva l’opzione in qualsiasi momento per rimuovere l’hook.",
+    "followInstall": "Attiva il monitoraggio dell’account",
+    "followUninstall": "Disattiva il monitoraggio dell’account",
+    "followEnabled": "Monitoraggio dell’account attivato",
+    "followDisabled": "Monitoraggio dell’account non attivato",
     "launchTitle": "Avvia {{app}}",
     "launchDesktop": "Avvia l’app desktop",
     "recheck": "Verifica di nuovo",
@@ -10300,6 +10317,106 @@
       "fileOps": "File L/S",
       "commands": "Comandi",
       "subagents": "Subagenti"
+    },
+    "tabs": {
+      "usage": "Utilizzo sessioni",
+      "calibration": "Capacità quota"
+    },
+    "calibration": {
+      "scope": {
+        "tierLabel": "Ambito piano",
+        "accountLabel": "Account",
+        "auto": "Auto (Piano più attivo)",
+        "all": "Tutti i piani",
+        "allAccounts": "Tutti gli account del piano",
+        "resolved": "Ambito: {{tier}}"
+      },
+      "filters": {
+        "sinceLabel": "Inizio personalizzato"
+      },
+      "actions": {
+        "toggleMask": "Maschera email account",
+        "mask": "Maschera email",
+        "unmask": "Mostra email"
+      },
+      "empty": {
+        "title": "Nessuna osservazione di quota registrata",
+        "desc": "Aggiorna i tuoi account Antigravity in Cockpit Tools mentre usi l'IDE per correlare i cali di quota con il consumo locale di token."
+      },
+      "attribution": {
+        "attributed": "La spesa di token è attribuita per account tramite gli intervalli delle sessioni desktop.",
+        "localPool": "I log locali dei token sono aggregati tra le sessioni su questo dispositivo; filtra sul piano effettivamente usato per la massima precisione."
+      },
+      "confidence": {
+        "high": "Alta affidabilità",
+        "medium": "Affidabilità media",
+        "low": "Campione ridotto",
+        "lowHint": "Il calo in questa finestra è ridotto ({{weeklyDrop}}% settimanale / {{h5Drop}}% 5h). L'arrotondamento intero può amplificare la varianza finché non si consuma ≥15%."
+      },
+      "era": {
+        "custom": "Finestra personalizzata",
+        "current": "Ciclo {{index}} (Attuale)",
+        "historical": "Ciclo {{index}}",
+        "now": "Ora"
+      },
+      "kpi": {
+        "weeklyPool": "Pool settimanale 100% stim. / account",
+        "projectedFrom5h": "Rif. 5h×4: {{usd}}",
+        "h5Pool": "Pool 5h 100% stim. / account",
+        "ratio5hWeekly": "Rapporto calo 5h / sett.: {{ratio}}×",
+        "no5hRatio": "Campione 5h non disponibile",
+        "windowSpend": "Spesa e calo quota nella finestra",
+        "dropSummary": "-{{weekly}}% sett. · -{{h5}}% 5h · {{turns}} turni",
+        "cacheMix": "Hit rate cache e composizione",
+        "mixObserved": "Composizione osservata ({{tokens}})",
+        "mixFallback": "Composizione rif. (90% cache / 9% in / 1% out)"
+      },
+      "sections": {
+        "modelCapacity": "Capacità equivalente in token per modello",
+        "modelCapacityHint": "Tariffe ufficiali temporali ponderate sulla struttura di cache attiva",
+        "cycleHistory": "Storico calibrazione cicli di reset",
+        "cycleCount": "{{count}} cicli rilevati",
+        "accounts": "Account e osservazioni quota",
+        "accountCount": "{{count}} nell'ambito / {{total}} totali"
+      },
+      "columns": {
+        "model": "Modello",
+        "blendedRate": "Tariffa media $/1M",
+        "weeklyCapacity": "100% settimanale / account",
+        "h5Capacity": "100% 5h / account",
+        "remainingWeekly": "Rimanente stim. (ambito)",
+        "cycle": "Ciclo",
+        "window": "Finestra temporale",
+        "drops": "Calo sett. / 5h",
+        "geminiSpend": "Spesa API Gemini",
+        "weeklyUsd": "USD sett. 100%",
+        "h5Usd": "USD 5h 100%",
+        "confidence": "Affidabilità",
+        "account": "Account",
+        "tier": "Piano",
+        "h5Remaining": "Rimanente 5h",
+        "weeklyRemaining": "Rimanente sett.",
+        "resetAt": "Reset settimanale",
+        "windowDrop": "Calo finestra"
+      }
+    },
+    "forecast": {
+      "title": "Previsione della quota Antigravity",
+      "basis": "Account Pro · token equivalenti a Gemini 4 Hydrogen",
+      "assumptions": "La stima si basa sull’utilizzo di Gemini attribuibile agli account negli ultimi 14 giorni completi, secondo l’ora locale. Presuppone un fabbisogno uniforme e considera, per ogni finestra di quota, solo il prossimo reset segnalato.",
+      "demand": "Fabbisogno stimato",
+      "covered": "Copertura stimata",
+      "statusCovered": "Copertura possibile con la quota nota",
+      "statusUnknown": "Quota futura sconosciuta",
+      "statusGap": "Carenza stimata",
+      "todaySlots": "Oggi per fascia oraria",
+      "needHistory": "Per stimare il fabbisogno e la copertura servono più dati di utilizzo attribuibili agli account Pro e variazioni osservate in entrambe le finestre di quota.",
+      "needQuota": "Per gli account Pro non sono disponibili rilevazioni aggiornate delle quote a 5 ore e settimanali.",
+      "failed": "Impossibile caricare i dati della previsione della quota.",
+      "splits": "Contributi stimati per account",
+      "resets": "Reset segnalati",
+      "missingAccounts": "Non è stato possibile confermare alcune finestre di quota degli account.",
+      "shortReset": "Reset della quota a 5 ore"
     }
   },
   "t3code": {

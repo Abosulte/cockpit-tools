@@ -158,6 +158,10 @@
     "effort": "Tingkat penalaran",
     "concurrency": "Tugas paralel",
     "prompt": "Instruksi",
+    "pinPrompt": "Sematkan pertanyaan khusus",
+    "replacePinnedPrompt": "Ganti pertanyaan yang disematkan",
+    "unpinPrompt": "Lepas sematan pertanyaan",
+    "savePromptFailed": "Pertanyaan khusus gagal disimpan. Coba lagi.",
     "accounts": "Akun uji",
     "accountHelp": "Pengujian mengirim perintah dan menggunakan kuota tiap akun. Akun dengan kunci API atau hanya sesi web tidak disertakan.",
     "emptyAccounts": "Tidak ada akun yang sesuai",
@@ -2909,6 +2913,7 @@
       "joiner": ", ​",
       "moreItems": "{{items}} ({{total}} item)",
       "quotaReset": "Bangun otomatis saat reset kuota",
+      "quotaResetCooldown": "Reset kuota · jeda minimum {{minutes}} mnt",
       "crontab": "Crontab: {{expr}}​",
       "daily": "Harian {{times}}{{suffix}}",
       "weekly": "Mingguan {{days}} {{times}}{{suffix}}",
@@ -2991,6 +2996,7 @@
       "acpTokenLimit": "ACP memakai batas output CLI.",
       "transportClientless": "Tanpa klien",
       "modelSelect": "Pilihan model",
+      "targetNotListed": "Saat ini tidak tercantum",
       "modelHint": "Untuk grup kuota yang sama, pilih satu model. Beberapa model dipicu secara berurutan.",
       "modelsEmpty": "Tidak ada model yang direkomendasikan",
       "accountSelect": "Pilihan akun",
@@ -3025,6 +3031,9 @@
       "crontabPreviewEmpty": "Silakan masukkan ekspresi Crontab yang valid",
       "weeklyQuotaResetOnly": "Bangunkan hanya setelah kuota mingguan direset",
       "weeklyQuotaResetHint": "Setiap akun yang dipilih dibangunkan setelah kuota mingguannya direset.",
+      "quotaResetCooldownLabel": "Jeda minimum bangun",
+      "quotaResetCooldownHint": "Jarak minimum antar bangun saat reset kuota biasa: {{min}} menit. Tidak berlaku untuk reset mingguan.",
+      "quotaResetCooldownInvalid": "Masukkan bilangan bulat menit dari {{min}} hingga {{max}}.",
       "timeWindowEnabled": "Aktifkan jendela waktu",
       "timeWindowHint": "Saat diaktifkan, reset kuota hanya dipicu dalam jendela; di luar menggunakan waktu tetap.",
       "timeWindow": "Jendela aktif reset kuota",
@@ -6066,7 +6075,9 @@
       "serverList": "Server",
       "serverListLead": "Pilih target sinkronisasi (bisa lebih dari satu)",
       "serverCount": "{{count}} server",
-      "autoSyncBadge": "Mobil"
+      "autoSyncBadge": "Mobil",
+      "builtinOpenaiRelay": "Chat yang ada tetap berfungsi (relay openai bawaan)",
+      "builtinOpenaiRelayHint": "Saat menyinkronkan kunci API pihak ketiga, mempertahankan penyedia openai bawaan dan mengarahkannya ke relay agar chat yang ada berhenti mengembalikan 401. Kembali ke ChatGPT akan menghapusnya."
     },
     "accounts": {
       "showRelayQuota": "Tampilkan kuota relay",
@@ -8543,6 +8554,12 @@
     }
   },
   "codebuddyCli": {
+    "followTitle": "Terminal mengikuti akun",
+    "followHint": "Opsional: perintah codebuddy tanpa argumen di PowerShell menggunakan akun yang dipilih di Cockpit. Pemanggilan dengan argumen tetap menggunakan CLI asli. Nonaktifkan kapan saja untuk menghapus hook.",
+    "followInstall": "Aktifkan terminal mengikuti akun",
+    "followUninstall": "Nonaktifkan terminal mengikuti akun",
+    "followEnabled": "Terminal mengikuti akun diaktifkan",
+    "followDisabled": "Terminal mengikuti akun belum diaktifkan",
     "launchTitle": "Jalankan {{app}}",
     "launchDesktop": "Jalankan aplikasi desktop",
     "recheck": "Periksa lagi",
@@ -10300,6 +10317,106 @@
       "fileOps": "File B/T",
       "commands": "Perintah",
       "subagents": "Subagen"
+    },
+    "tabs": {
+      "usage": "Penggunaan Sesi",
+      "calibration": "Kapasitas Kuota"
+    },
+    "calibration": {
+      "scope": {
+        "tierLabel": "Cakupan Paket",
+        "accountLabel": "Akun",
+        "auto": "Otomatis (Paket paling aktif)",
+        "all": "Semua paket",
+        "allAccounts": "Semua akun dalam paket",
+        "resolved": "Cakupan: {{tier}}"
+      },
+      "filters": {
+        "sinceLabel": "Mulai Kustom"
+      },
+      "actions": {
+        "toggleMask": "Sembunyikan email akun",
+        "mask": "Samarkan Email",
+        "unmask": "Tampilkan Email"
+      },
+      "empty": {
+        "title": "Belum ada riwayat observasi kuota",
+        "desc": "Segarkan akun Antigravity Anda di Cockpit Tools saat menggunakan IDE agar penurunan kuota dapat dikorelasikan dengan konsumsi token lokal."
+      },
+      "attribution": {
+        "attributed": "Penggunaan token dikaitkan per akun berdasarkan rentang sesi desktop.",
+        "localPool": "Log token lokal digabungkan di seluruh sesi perangkat ini; filter ke paket yang aktif digunakan untuk akurasi tertinggi."
+      },
+      "confidence": {
+        "high": "Akurasi tinggi",
+        "medium": "Akurasi sedang",
+        "low": "Sampel kecil",
+        "lowHint": "Penurunan pada jendela ini kecil ({{weeklyDrop}}% mingguan / {{h5Drop}}% 5j). Pembulatan bilangan bulat dapat memperbesar variasi hingga ≥15% kuota mingguan terpakai."
+      },
+      "era": {
+        "custom": "Jendela kustom",
+        "current": "Siklus {{index}} (Saat ini)",
+        "historical": "Siklus {{index}}",
+        "now": "Sekarang"
+      },
+      "kpi": {
+        "weeklyPool": "Est. Nilai Kuota Mingguan 100% / Akun",
+        "projectedFrom5h": "Ref. 5j×4: {{usd}}",
+        "h5Pool": "Est. Nilai Kuota 5j 100% / Akun",
+        "ratio5hWeekly": "Rasio turun 5j / mingguan: {{ratio}}×",
+        "no5hRatio": "Sampel 5j tidak tersedia",
+        "windowSpend": "Pengeluaran & Penurunan Kuota",
+        "dropSummary": "-{{weekly}}% mingguan · -{{h5}}% 5j · {{turns}} giliran",
+        "cacheMix": "Rasio Cache & Komposisi",
+        "mixObserved": "Komposisi terukur ({{tokens}})",
+        "mixFallback": "Komposisi acuan (90% cache / 9% masuk / 1% keluar)"
+      },
+      "sections": {
+        "modelCapacity": "Kapasitas Token Setara per Model",
+        "modelCapacityHint": "Tarif resmi berbasis waktu yang ditimbang struktur cache aktif",
+        "cycleHistory": "Riwayat Kalibrasi Siklus Reset",
+        "cycleCount": "{{count}} siklus terdeteksi",
+        "accounts": "Akun & Observasi Kuota",
+        "accountCount": "{{count}} dalam cakupan / {{total}} total"
+      },
+      "columns": {
+        "model": "Model AI",
+        "blendedRate": "Tarif Campuran $/1M",
+        "weeklyCapacity": "100% Mingguan / Akun",
+        "h5Capacity": "100% 5j / Akun",
+        "remainingWeekly": "Est. Sisa (Cakupan)",
+        "cycle": "Siklus",
+        "window": "Rentang Waktu",
+        "drops": "Turun Mingguan / 5j",
+        "geminiSpend": "Biaya API Gemini",
+        "weeklyUsd": "100% Mingguan USD",
+        "h5Usd": "100% 5j USD",
+        "confidence": "Kepercayaan",
+        "account": "Akun",
+        "tier": "Paket",
+        "h5Remaining": "Sisa 5j",
+        "weeklyRemaining": "Sisa Mingguan",
+        "resetAt": "Reset Mingguan",
+        "windowDrop": "Turun di Jendela"
+      }
+    },
+    "forecast": {
+      "title": "Perkiraan kuota Antigravity",
+      "basis": "Akun Pro · token setara Gemini 4 Hydrogen",
+      "assumptions": "Perkiraan ini memakai data penggunaan Gemini yang dapat dikaitkan dengan akun selama 14 hari penuh terakhir menurut waktu setempat. Kebutuhan dianggap tersebar merata, dan tiap periode kuota hanya memperhitungkan reset berikutnya yang dilaporkan.",
+      "demand": "Perkiraan kebutuhan",
+      "covered": "Perkiraan cakupan",
+      "statusCovered": "Dapat dipenuhi dengan kuota yang diketahui",
+      "statusUnknown": "Kuota mendatang belum diketahui",
+      "statusGap": "Perkiraan kekurangan",
+      "todaySlots": "Hari ini menurut rentang waktu",
+      "needHistory": "Diperlukan lebih banyak data penggunaan yang dapat dikaitkan dengan akun Pro dan pengamatan perubahan di kedua periode kuota untuk memperkirakan kebutuhan dan cakupan.",
+      "needQuota": "Data kuota 5 jam dan kuota mingguan terkini untuk akun Pro tidak tersedia.",
+      "failed": "Data perkiraan kuota tidak dapat dimuat.",
+      "splits": "Perkiraan kontribusi per akun",
+      "resets": "Reset yang dilaporkan",
+      "missingAccounts": "Beberapa periode kuota akun tidak dapat dikonfirmasi.",
+      "shortReset": "Reset kuota 5 jam"
     }
   },
   "t3code": {

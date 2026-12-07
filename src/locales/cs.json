@@ -158,6 +158,10 @@
     "effort": "Hloubka úvah",
     "concurrency": "Souběžné úlohy",
     "prompt": "Zadání",
+    "pinPrompt": "Připnout vlastní otázku",
+    "replacePinnedPrompt": "Nahradit připnutou otázku",
+    "unpinPrompt": "Odepnout otázku",
+    "savePromptFailed": "Vlastní otázku se nepodařilo uložit. Zkuste to znovu.",
     "accounts": "Testované účty",
     "accountHelp": "Testy odesílají zadání a čerpají kvótu jednotlivých účtů. Účty s klíčem API nebo pouze webovou relací jsou vyloučeny.",
     "emptyAccounts": "Žádné vhodné účty",
@@ -2862,6 +2866,7 @@
       "joiner": ", ​",
       "moreItems": "{{items}} ({{total}} položek)",
       "quotaReset": "Automatické probuzení při resetu kvóty",
+      "quotaResetCooldown": "Reset kvóty · minimální interval {{minutes}} min",
       "crontab": "Crontab: {{expr}}​",
       "daily": "Denně {{times}}{{suffix}}",
       "weekly": "Týdně {{days}} {{times}}{{suffix}}",
@@ -2944,6 +2949,7 @@
       "acpTokenLimit": "ACP používá limit výstupu nástroje CLI.",
       "transportClientless": "Probuzení bez klienta",
       "modelSelect": "Výběr modelu",
+      "targetNotListed": "Momentálně není v seznamu",
       "modelHint": "V rámci stejné skupiny kvót vyberte jeden model. Více modelů se spouští postupně.",
       "modelsEmpty": "Žádné doporučené modely",
       "accountSelect": "Výběr účtů",
@@ -2978,6 +2984,9 @@
       "crontabPreviewEmpty": "Zadejte platný crontab výraz",
       "weeklyQuotaResetOnly": "Probudit pouze po obnovení týdenní kvóty",
       "weeklyQuotaResetHint": "Každý vybraný účet se probudí po obnovení vlastní týdenní kvóty.",
+      "quotaResetCooldownLabel": "Minimální interval probuzení",
+      "quotaResetCooldownHint": "Minimální interval mezi probuzeními při běžném resetu kvóty: {{min}} minut. Nevztahuje se na týdenní reset.",
+      "quotaResetCooldownInvalid": "Zadejte celé číslo minut od {{min}} do {{max}}.",
       "timeWindowEnabled": "Povolit časové okno",
       "timeWindowHint": "Je-li povoleno, reset kvóty se spouští jen v okně; mimo něj se použijí pevné časy.",
       "timeWindow": "Okno resetu kvóty",
@@ -6019,7 +6028,9 @@
       "serverList": "servery",
       "serverListLead": "Vyberte cíle synchronizace (lze vybrat více)",
       "serverCount": "{{count}} serverů",
-      "autoSyncBadge": "Automaticky"
+      "autoSyncBadge": "Automaticky",
+      "builtinOpenaiRelay": "Stávající chaty zůstávají funkční (vestavěný openai relay)",
+      "builtinOpenaiRelayHint": "Při synchronizaci klíče API třetí strany zachová vestavěného poskytovatele openai a nasměruje jej na relay, aby stávající chaty nevracely chybu 401. Při přepnutí zpět na ChatGPT se nastavení vymaže."
     },
     "accounts": {
       "showRelayQuota": "Zobrazit relay kvótu",
@@ -8362,6 +8373,12 @@
     }
   },
   "codebuddyCli": {
+    "followTitle": "Sledování účtu v terminálu",
+    "followHint": "Volitelné: příkaz codebuddy bez argumentů v PowerShellu použije účet vybraný v Cockpitu. Volání s argumenty nadále používají původní CLI. Vypnutím kdykoli odeberete tento hook.",
+    "followInstall": "Zapnout sledování účtu",
+    "followUninstall": "Vypnout sledování účtu",
+    "followEnabled": "Sledování účtu je zapnuté",
+    "followDisabled": "Sledování účtu není zapnuté",
     "launchTitle": "Spustit {{app}}",
     "launchDesktop": "Spustit desktopovou aplikaci",
     "recheck": "Zkontrolovat znovu",
@@ -10300,6 +10317,106 @@
       "fileOps": "Soubory Č/Z",
       "commands": "Příkazy",
       "subagents": "Podagenti"
+    },
+    "tabs": {
+      "usage": "Využití relací",
+      "calibration": "Kapacita kvót"
+    },
+    "calibration": {
+      "scope": {
+        "tierLabel": "Rozsah tarifu",
+        "accountLabel": "Účet",
+        "auto": "Auto (Nejaktivnější tarif)",
+        "all": "Všechny tarify",
+        "allAccounts": "Všechny účty v tarifu",
+        "resolved": "Rozsah: {{tier}}"
+      },
+      "filters": {
+        "sinceLabel": "Vlastní začátek"
+      },
+      "actions": {
+        "toggleMask": "Skrýt e-maily účtů",
+        "mask": "Skrýt e-maily",
+        "unmask": "Zobrazit e-maily"
+      },
+      "empty": {
+        "title": "Zatím nejsou zaznamenána žádná pozorování kvót",
+        "desc": "Obnovte účty Antigravity v Cockpit Tools během používání IDE, aby bylo možné spárovat pokles kvóty s lokální spotřebou tokenů."
+      },
+      "attribution": {
+        "attributed": "Spotřeba tokenů je přiřazena jednotlivým účtům podle intervalů desktopových relací.",
+        "localPool": "Lokální protokoly tokenů jsou sdruženy napříč relacemi na tomto zařízení; pro nejvyšší přesnost filtrujte na aktivně používaný tarif."
+      },
+      "confidence": {
+        "high": "Vysoká spolehlivost",
+        "medium": "Střední spolehlivost",
+        "low": "Malý vzorek",
+        "lowHint": "Pokles v tomto okně je malý ({{weeklyDrop}}% týdně / {{h5Drop}}% 5h). Celočíselné zaokrouhlení může zvýšit odchylku do spotřebování ≥15% týdenní kvóty."
+      },
+      "era": {
+        "custom": "Vlastní okno",
+        "current": "Cyklus {{index}} (Aktuální)",
+        "historical": "Cyklus {{index}}",
+        "now": "Nyní"
+      },
+      "kpi": {
+        "weeklyPool": "Odhad 100% týdenního fondu / účet",
+        "projectedFrom5h": "Ref. 5h×4: {{usd}}",
+        "h5Pool": "Odhad 100% 5h fondu / účet",
+        "ratio5hWeekly": "Poměr poklesu 5h / týden: {{ratio}}×",
+        "no5hRatio": "Vzorek 5h není dostupný",
+        "windowSpend": "Útrata a pokles kvóty v okně",
+        "dropSummary": "-{{weekly}}% týd. · -{{h5}}% 5h · {{turns}} tahů",
+        "cacheMix": "Úspěšnost mezipaměti a struktura",
+        "mixObserved": "Zjištěná struktura ({{tokens}})",
+        "mixFallback": "Referenční struktura (90% cache / 9% vst. / 1% výst.)"
+      },
+      "sections": {
+        "modelCapacity": "Ekvivalentní kapacita tokenů podle modelu",
+        "modelCapacityHint": "Časově přesné oficiální ceny vážené aktivní strukturou mezipaměti",
+        "cycleHistory": "Historie kalibrace resetovacích cyklů",
+        "cycleCount": "Zjištěno {{count}} cyklů",
+        "accounts": "Účty a pozorování kvót",
+        "accountCount": "{{count}} v rozsahu / {{total}} celkem"
+      },
+      "columns": {
+        "model": "Model AI",
+        "blendedRate": "Vážená cena $/1M",
+        "weeklyCapacity": "100% týden / účet",
+        "h5Capacity": "100% 5h / účet",
+        "remainingWeekly": "Odhad zbývá (rozsah)",
+        "cycle": "Cyklus",
+        "window": "Časové okno",
+        "drops": "Pokles týden / 5h",
+        "geminiSpend": "Výdaj Gemini API",
+        "weeklyUsd": "100% týden USD",
+        "h5Usd": "100% 5h v USD",
+        "confidence": "Spolehlivost",
+        "account": "Účet",
+        "tier": "Tarif",
+        "h5Remaining": "Zbývá 5h",
+        "weeklyRemaining": "Zbývá týden",
+        "resetAt": "Týdenní reset",
+        "windowDrop": "Pokles v okně"
+      }
+    },
+    "forecast": {
+      "title": "Prognóza kvóty Antigravity",
+      "basis": "Účty Pro · ekvivalent tokenů Gemini 4 Hydrogen",
+      "assumptions": "Odhad vychází z využití Gemini, které lze přiřadit k účtům, za posledních 14 celých dnů v místním čase. Počítá s rovnoměrnou spotřebou a u každého období kvóty zohledňuje pouze příští nahlášený reset.",
+      "demand": "Odhadovaná spotřeba",
+      "covered": "Odhad pokryté spotřeby",
+      "statusCovered": "Známá kvóta stačí k pokrytí",
+      "statusUnknown": "Budoucí kvóta není známá",
+      "statusGap": "Odhadovaný nedostatek",
+      "todaySlots": "Dnes podle časových úseků",
+      "needHistory": "K odhadu spotřeby a jejího pokrytí je potřeba více údajů o využití přiřaditelném účtům Pro a pozorované změny v obou obdobích kvóty.",
+      "needQuota": "Aktuální hodnoty pětihodinové a týdenní kvóty účtů Pro nejsou dostupné.",
+      "failed": "Data pro prognózu kvóty se nepodařilo načíst.",
+      "splits": "Odhadovaný podíl jednotlivých účtů",
+      "resets": "Nahlášené resety",
+      "missingAccounts": "U některých účtů se nepodařilo potvrdit období kvóty.",
+      "shortReset": "Reset pětihodinové kvóty"
     }
   },
   "t3code": {

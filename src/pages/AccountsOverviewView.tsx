@@ -517,6 +517,7 @@ export function AccountsOverviewView(props: AccountsOverviewViewProps) {
           <AccountSelectionToolbar
             selectedCount={selected.size}
             allSelected={allPaginatedSelected}
+            hasSelectedInScope={paginatedIds.some((id) => selected.has(id))}
             disabled={paginatedIds.length === 0}
             onToggleSelectAll={toggleSelectAll}
             onClearSelection={() => setSelected(new Set())}
@@ -996,7 +997,10 @@ export function AccountsOverviewView(props: AccountsOverviewViewProps) {
             ) : null}
           </>
         }
-        onClose={exportModal.closeModal}
+        onClose={() => {
+          exportSensitiveRefreshSeqRef.current += 1
+          exportModal.closeModal()
+        }}
         onToggleHidden={exportModal.toggleHidden}
         onCopyJson={exportModal.copyJson}
         onSaveJson={exportModal.saveJson}

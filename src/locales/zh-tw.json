@@ -158,6 +158,10 @@
     "effort": "思考強度",
     "concurrency": "並行數",
     "prompt": "提示詞",
+    "pinPrompt": "固定自訂題目",
+    "replacePinnedPrompt": "替換已固定題目",
+    "unpinPrompt": "取消固定題目",
+    "savePromptFailed": "自訂題目儲存失敗，請重試。",
     "accounts": "測試帳號",
     "accountHelp": "測試會傳送訊息並消耗各帳號額度；API Key 與僅網頁工作階段的帳號不參與。",
     "emptyAccounts": "暫無可測試帳號",
@@ -2862,6 +2866,7 @@
       "joiner": "、",
       "moreItems": "{{items}} 等{{total}}項",
       "quotaReset": "配額重置自動喚醒",
+      "quotaResetCooldown": "配額重置 · 最小冷卻 {{minutes}} 分鐘",
       "crontab": "定時任務：{{expr}}",
       "daily": "每日 {{times}}{{suffix}}",
       "weekly": "每週 {{days}} {{times}}{{suffix}}",
@@ -2944,6 +2949,7 @@
       "acpTokenLimit": "ACP 採用 CLI 的輸出限制。",
       "transportClientless": "無用戶端喚醒",
       "modelSelect": "模型選擇",
+      "targetNotListed": "不在目前清單中",
       "modelHint": "同一配額組建議只選一個模型，多模型會依序觸發。",
       "modelsEmpty": "暫無推薦模型",
       "accountSelect": "帳號選擇",
@@ -2978,6 +2984,9 @@
       "crontabPreviewEmpty": "請輸入有效的 Crontab 表達式",
       "weeklyQuotaResetOnly": "僅在每週配額重置後喚醒",
       "weeklyQuotaResetHint": "每個所選帳號按自己的每週配額重置時間觸發。",
+      "quotaResetCooldownLabel": "最小喚醒冷卻時間",
+      "quotaResetCooldownHint": "一般配額重置喚醒之間的最短間隔，至少 {{min}} 分鐘；不適用於每週重置。",
+      "quotaResetCooldownInvalid": "請輸入 {{min}} 至 {{max}} 之間的整數分鐘。",
       "timeWindowEnabled": "啟用時段策略",
       "timeWindowHint": "啟用後，配額重置觸發僅在指定時段內執行；時段外使用固定時間觸發。",
       "timeWindow": "配額重置活躍視窗",
@@ -6019,7 +6028,9 @@
       "serverList": "伺服器",
       "serverListLead": "選擇同步目標（可複選）",
       "serverCount": "{{count}} 台",
-      "autoSyncBadge": "汽車"
+      "autoSyncBadge": "汽車",
+      "builtinOpenaiRelay": "相容舊會話（內建 openai 中轉）",
+      "builtinOpenaiRelayHint": "同步第三方 API Key 時保留內建 openai 供應商並把請求指向中轉位址，舊會話不再 401；切回 ChatGPT 會自動清除。"
     },
     "accounts": {
       "showRelayQuota": "顯示中轉額度",
@@ -8392,7 +8403,13 @@
       "launchFailed": "無法啟動 CodeBuddy CLI。",
       "terminalFailed": "無法開啟終端機。",
       "terminalUnsupported": "請在一般設定選擇支援的終端機。macOS 可用 Terminal、iTerm2 或 Ghostty。"
-    }
+    },
+    "followTitle": "終端跟隨帳號",
+    "followHint": "可選開啟：開啟後，PowerShell 裡直接輸入 codebuddy 會自動跟隨 Cockpit 目前選中的帳號；帶參數的呼叫仍走原 CLI。可隨時關閉以移除該鉤子。",
+    "followInstall": "開啟終端跟隨",
+    "followUninstall": "關閉終端跟隨",
+    "followEnabled": "終端跟隨已開啟",
+    "followDisabled": "終端跟隨未開啟"
   },
   "codebuddyCn": {
     "title": "CodeBuddy CN 帳號管理",
@@ -10300,6 +10317,106 @@
       "fileOps": "檔案讀 / 寫",
       "commands": "命令執行",
       "subagents": "子代理呼叫"
+    },
+    "tabs": {
+      "usage": "工作階段用量",
+      "calibration": "配額容量測算"
+    },
+    "calibration": {
+      "scope": {
+        "tierLabel": "方案範圍",
+        "accountLabel": "帳號篩選",
+        "auto": "自動（最活躍方案）",
+        "all": "全部方案",
+        "allAccounts": "目前方案全部帳號",
+        "resolved": "目前範圍：{{tier}}"
+      },
+      "filters": {
+        "sinceLabel": "自訂起始時間"
+      },
+      "actions": {
+        "toggleMask": "隱藏或顯示帳號電子郵件",
+        "mask": "遮罩郵件",
+        "unmask": "顯示郵件"
+      },
+      "empty": {
+        "title": "尚無配額觀測歷史記錄",
+        "desc": "在使用 Antigravity 期間於 Cockpit Tools 中重新整理帳號配額，即可將配額扣減與本機 Token 消耗關聯測算。"
+      },
+      "attribution": {
+        "attributed": "目前視窗的 Token 消耗已依桌面執行個體歸屬時段精確對應至各帳號。",
+        "localPool": "目前視窗依本機所有 Antigravity 工作階段彙總計算；建議將方案範圍篩選為實際消耗配額的層級以提升準確度。"
+      },
+      "confidence": {
+        "high": "高可信度",
+        "medium": "中等可信度",
+        "low": "樣本偏少",
+        "lowHint": "目前視窗累計扣減較少（週 {{weeklyDrop}}% / 5h {{h5Drop}}%），百分比整數四捨五入誤差會放大波動；消耗達 ≥15% 週額度後結果更穩定。"
+      },
+      "era": {
+        "custom": "自訂視窗",
+        "current": "週期 {{index}}（目前）",
+        "historical": "週期 {{index}}",
+        "now": "現在"
+      },
+      "kpi": {
+        "weeklyPool": "單帳號 100% 週池等效價值",
+        "projectedFrom5h": "5h×4 推算：{{usd}}",
+        "h5Pool": "單帳號 100% 5h 池等效價值",
+        "ratio5hWeekly": "5h / 週扣減比：{{ratio}}×",
+        "no5hRatio": "尚無 5h 扣減樣本",
+        "windowSpend": "視窗等效消耗與扣減",
+        "dropSummary": "週 -{{weekly}}% · 5h -{{h5}}% · {{turns}} 輪",
+        "cacheMix": "快取命中率與計費結構",
+        "mixObserved": "實測結構（{{tokens}}）",
+        "mixFallback": "參考結構（90% 快取 / 9% 輸入 / 1% 輸出）"
+      },
+      "sections": {
+        "modelCapacity": "等效模型 Token 容量估算",
+        "modelCapacityHint": "依時序官方定價與目前快取結構加權換算",
+        "cycleHistory": "重設週期校準對比",
+        "cycleCount": "共偵測 {{count}} 個週期",
+        "accounts": "帳號配額觀測明細",
+        "accountCount": "範圍內 {{count}} 個 / 共 {{total}} 個"
+      },
+      "columns": {
+        "model": "模型",
+        "blendedRate": "加權單價 $/1M",
+        "weeklyCapacity": "單帳號 100% 週容量",
+        "h5Capacity": "單帳號 100% 5h 容量",
+        "remainingWeekly": "目前範圍預估剩餘",
+        "cycle": "週期",
+        "window": "統計時間窗",
+        "drops": "週 / 5h 扣減",
+        "geminiSpend": "Gemini 等效支出",
+        "weeklyUsd": "100% 週池美元",
+        "h5Usd": "100% 5h 池美元",
+        "confidence": "可信度",
+        "account": "帳號",
+        "tier": "方案",
+        "h5Remaining": "5h 剩餘",
+        "weeklyRemaining": "週剩餘",
+        "resetAt": "週重設時間",
+        "windowDrop": "視窗內扣減"
+      }
+    },
+    "forecast": {
+      "title": "Antigravity 配額預測",
+      "basis": "Pro 帳號 · Gemini 4 Hydrogen 等效 Token",
+      "assumptions": "根據最近 14 個完整本地日內可歸屬至帳號的 Gemini 用量估算。假設需求平均分布，每個配額時段只計入已回報的下一次重設。",
+      "demand": "預估需求",
+      "covered": "預估可涵蓋用量",
+      "statusCovered": "已知配額可涵蓋",
+      "statusUnknown": "後續配額未知",
+      "statusGap": "預估配額缺口",
+      "todaySlots": "今日各時段",
+      "needHistory": "需要更多可歸屬至 Pro 帳號的用量，以及兩個配額時段的變化紀錄，才能估算需求及可涵蓋用量。",
+      "needQuota": "目前沒有 Pro 帳號的 5 小時與每週配額讀值。",
+      "failed": "無法載入配額預測資料。",
+      "splits": "各帳號預估分擔量",
+      "resets": "已回報的重設",
+      "missingAccounts": "部分帳號的配額時段無法確認。",
+      "shortReset": "5 小時配額重設"
     }
   },
   "t3code": {

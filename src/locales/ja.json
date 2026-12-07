@@ -158,6 +158,10 @@
     "effort": "思考レベル",
     "concurrency": "並列数",
     "prompt": "プロンプト",
+    "pinPrompt": "カスタム問題を固定",
+    "replacePinnedPrompt": "固定した問題を置き換える",
+    "unpinPrompt": "問題の固定を解除",
+    "savePromptFailed": "カスタム問題を保存できませんでした。もう一度お試しください。",
     "accounts": "対象アカウント",
     "accountHelp": "テストはプロンプトを送信し、各アカウントの利用枠を消費します。API キーのアカウントと、ウェブセッションのみのアカウントは対象外です。",
     "emptyAccounts": "対象アカウントなし",
@@ -2862,6 +2866,7 @@
       "joiner": "、",
       "moreItems": "{{items}} など{{total}}件",
       "quotaReset": "クォータリセット自動ウェイクアップ",
+      "quotaResetCooldown": "割り当てリセット · 最小間隔 {{minutes}} 分",
       "crontab": "Crontab: {{expr}}​",
       "daily": "毎日 {{times}}{{suffix}}",
       "weekly": "毎週 {{days}} {{times}}{{suffix}}",
@@ -2944,6 +2949,7 @@
       "acpTokenLimit": "ACP には CLI の出力上限が適用されます。",
       "transportClientless": "クライアントなし",
       "modelSelect": "モデル選択",
+      "targetNotListed": "現在の一覧にありません",
       "modelHint": "同じクォータグループでは 1 つのモデルを推奨。複数選択すると順に実行されます。",
       "modelsEmpty": "おすすめモデルがありません",
       "accountSelect": "アカウント選択",
@@ -2978,6 +2984,9 @@
       "crontabPreviewEmpty": "有効な Crontab 式を入力してください",
       "weeklyQuotaResetOnly": "週次クォータのリセット後のみウェイクアップ",
       "weeklyQuotaResetHint": "選択した各アカウントは、自身の週次クォータがリセットされた後にウェイクアップします。",
+      "quotaResetCooldownLabel": "最小起動間隔",
+      "quotaResetCooldownHint": "通常の割り当てリセットによる起動の最小間隔。{{min}} 分以上。週次リセットには適用されません。",
+      "quotaResetCooldownInvalid": "{{min}}～{{max}} の整数の分数を入力してください。",
       "timeWindowEnabled": "時間帯戦略を有効化",
       "timeWindowHint": "有効にするとクォータリセットは指定時間帯のみ実行し、時間外は固定時間で実行します。",
       "timeWindow": "クォータリセット有効時間帯",
@@ -6019,7 +6028,9 @@
       "serverList": "サーバー",
       "serverListLead": "同期先を選択（複数選択可）",
       "serverCount": "{{count}} 台",
-      "autoSyncBadge": "自動"
+      "autoSyncBadge": "自動",
+      "builtinOpenaiRelay": "既存チャットを維持（内蔵 openai 中継）",
+      "builtinOpenaiRelayHint": "サードパーティ API Key の同期時に内蔵 openai プロバイダーを維持し中継 URL 向けにすることで、既存チャットの 401 を解消します。ChatGPT に戻すと自動的にクリアされます。"
     },
     "accounts": {
       "showRelayQuota": "中継枠を表示",
@@ -8362,6 +8373,12 @@
     }
   },
   "codebuddyCli": {
+    "followTitle": "ターミナルのアカウント連動",
+    "followHint": "任意設定：PowerShell で引数なしの codebuddy を実行すると、Cockpit で選択したアカウントを使用します。引数付きの呼び出しは従来の CLI を使用します。いつでも無効にしてフックを削除できます。",
+    "followInstall": "ターミナル連動を有効化",
+    "followUninstall": "ターミナル連動を無効化",
+    "followEnabled": "ターミナル連動は有効です",
+    "followDisabled": "ターミナル連動は無効です",
     "launchTitle": "{{app}} を起動",
     "launchDesktop": "デスクトップ版を起動",
     "recheck": "再確認",
@@ -10300,6 +10317,106 @@
       "fileOps": "ファイル読/書",
       "commands": "コマンド実行",
       "subagents": "サブエージェント"
+    },
+    "tabs": {
+      "usage": "セッション使用量",
+      "calibration": "クォータ容量試算"
+    },
+    "calibration": {
+      "scope": {
+        "tierLabel": "プラン範囲",
+        "accountLabel": "アカウント",
+        "auto": "自動（最もアクティブなプラン）",
+        "all": "すべてのプラン",
+        "allAccounts": "プラン内の全アカウント",
+        "resolved": "対象範囲：{{tier}}"
+      },
+      "filters": {
+        "sinceLabel": "カスタム開始日時"
+      },
+      "actions": {
+        "toggleMask": "メールアドレスを隠す/表示",
+        "mask": "メールを隠す",
+        "unmask": "メールを表示"
+      },
+      "empty": {
+        "title": "クォータ観測履歴がまだありません",
+        "desc": "IDE の使用中に Cockpit Tools でアカウントのクォータを更新すると、消費率とローカルのトークン消費量を相関させて容量を試算できます。"
+      },
+      "attribution": {
+        "attributed": "デスクトップセッションの帰属情報に基づき、アカウント別にトークン消費を集計しています。",
+        "localPool": "この端末の Antigravity セッション全体を合算しています。精度を高めるには実際に使用中のプランを選択してください。"
+      },
+      "confidence": {
+        "high": "高信頼度",
+        "medium": "中信頼度",
+        "low": "サンプル少",
+        "lowHint": "この期間の消費量が少ないため（週間 {{weeklyDrop}}% / 5h {{h5Drop}}%）、整数丸め誤差が大きく出ます。週間 15% 以上消費すると安定します。"
+      },
+      "era": {
+        "custom": "カスタム期間",
+        "current": "サイクル {{index}}（現在）",
+        "historical": "サイクル {{index}}",
+        "now": "現在"
+      },
+      "kpi": {
+        "weeklyPool": "1アカウントあたり100%週間枠価値",
+        "projectedFrom5h": "5h×4 換算：{{usd}}",
+        "h5Pool": "1アカウントあたり100% 5時間枠価値",
+        "ratio5hWeekly": "5h / 週間消費比：{{ratio}}×",
+        "no5hRatio": "5時間枠のサンプルなし",
+        "windowSpend": "期間内の消費額とクォータ減少",
+        "dropSummary": "週 -{{weekly}}% · 5h -{{h5}}% · {{turns}} ターン",
+        "cacheMix": "キャッシュヒット率と構成比",
+        "mixObserved": "実測比率（{{tokens}}）",
+        "mixFallback": "基準比率（90% キャッシュ / 9% 入力 / 1% 出力）"
+      },
+      "sections": {
+        "modelCapacity": "モデル別等価トークン容量",
+        "modelCapacityHint": "時点別公式単価と実際のキャッシュ比率に基づく加重試算",
+        "cycleHistory": "リセットサイクル別比較履歴",
+        "cycleCount": "{{count}} サイクル検出",
+        "accounts": "アカウント別クォータ観測",
+        "accountCount": "対象 {{count}} 件 / 全 {{total}} 件"
+      },
+      "columns": {
+        "model": "モデル",
+        "blendedRate": "加重単価 $/1M",
+        "weeklyCapacity": "100% 週間 / アカウント",
+        "h5Capacity": "100% 5時間 / アカウント",
+        "remainingWeekly": "推定残量（対象計）",
+        "cycle": "サイクル",
+        "window": "集計期間",
+        "drops": "週間 / 5h 減少",
+        "geminiSpend": "Gemini 換算額",
+        "weeklyUsd": "100% 週間 USD",
+        "h5Usd": "100% 5時間 (USD)",
+        "confidence": "信頼度",
+        "account": "アカウント",
+        "tier": "プラン",
+        "h5Remaining": "5h 残量",
+        "weeklyRemaining": "週間残量",
+        "resetAt": "週間リセット",
+        "windowDrop": "期間内減少"
+      }
+    },
+    "forecast": {
+      "title": "Antigravity のクォータ予測",
+      "basis": "Pro アカウント · Gemini 4 Hydrogen 換算トークン",
+      "assumptions": "現地時間で当日を除く直近 14 日間の Gemini 使用量のうち、アカウントに紐づけられる分を基に推定します。需要は均等と仮定し、各クォータ期間について報告された次回のリセットのみを考慮します。",
+      "demand": "推定需要",
+      "covered": "まかなえる量の推定",
+      "statusCovered": "判明しているクォータで対応可能",
+      "statusUnknown": "今後のクォータは不明",
+      "statusGap": "推定不足量",
+      "todaySlots": "今日の時間帯別内訳",
+      "needHistory": "需要とまかなえる量を推定するには、Pro アカウントに紐づけられる使用量と、両方のクォータ期間の変動に関する記録がさらに必要です。",
+      "needQuota": "Pro アカウントの 5 時間クォータと週次クォータの最新の記録がありません。",
+      "failed": "クォータ予測データを読み込めませんでした。",
+      "splits": "アカウント別の推定分担量",
+      "resets": "報告されたリセット",
+      "missingAccounts": "一部アカウントのクォータ期間を確認できませんでした。",
+      "shortReset": "5 時間クォータのリセット"
     }
   },
   "t3code": {

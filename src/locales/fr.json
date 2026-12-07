@@ -158,6 +158,10 @@
     "effort": "Réflexion",
     "concurrency": "Tâches parallèles",
     "prompt": "Consigne",
+    "pinPrompt": "Épingler la question personnalisée",
+    "replacePinnedPrompt": "Remplacer la question épinglée",
+    "unpinPrompt": "Désépingler la question",
+    "savePromptFailed": "Impossible d’enregistrer la question personnalisée. Réessayez.",
     "accounts": "Comptes testés",
     "accountHelp": "Les tests envoient des consignes et consomment le quota de chaque compte. Les comptes à clé API ou avec uniquement une session web sont exclus.",
     "emptyAccounts": "Aucun compte éligible",
@@ -2862,6 +2866,7 @@
       "joiner": ", ​",
       "moreItems": "{{items}} ({{total}} éléments)",
       "quotaReset": "Réveil au reset de quota",
+      "quotaResetCooldown": "Réinitialisation du quota · délai minimal {{minutes}} min",
       "crontab": "Crontab : {{expr}}",
       "daily": "Quotidien {{times}}{{suffix}}",
       "weekly": "Hebdomadaire {{days}} {{times}}{{suffix}}",
@@ -2944,6 +2949,7 @@
       "acpTokenLimit": "ACP applique la limite de sortie de la CLI.",
       "transportClientless": "Sans client",
       "modelSelect": "Sélection de modèles",
+      "targetNotListed": "Ne figure pas dans la liste actuelle",
       "modelHint": "Dans le même groupe de quota, choisissez un modèle. Plusieurs modèles se déclenchent en séquence.",
       "modelsEmpty": "Aucun modèle recommandé",
       "accountSelect": "Sélection de comptes",
@@ -2978,6 +2984,9 @@
       "crontabPreviewEmpty": "Veuillez entrer une expression Crontab valide",
       "weeklyQuotaResetOnly": "Réveiller uniquement après la réinitialisation du quota hebdomadaire",
       "weeklyQuotaResetHint": "Chaque compte sélectionné est réveillé après la réinitialisation de son propre quota hebdomadaire.",
+      "quotaResetCooldownLabel": "Délai minimal entre réveils",
+      "quotaResetCooldownHint": "Intervalle minimal entre les réveils après réinitialisation ordinaire du quota : {{min}} minutes. Hors réinitialisations hebdomadaires.",
+      "quotaResetCooldownInvalid": "Saisissez un nombre entier de minutes entre {{min}} et {{max}}.",
       "timeWindowEnabled": "Activer la fenêtre horaire",
       "timeWindowHint": "Quand activé, le reset de quota ne se déclenche que dans la fenêtre ; sinon heures fixes.",
       "timeWindow": "Fenêtre active de reset de quota",
@@ -6019,7 +6028,9 @@
       "serverList": "Serveurs",
       "serverListLead": "Choisir les cibles de synchronisation (sélection multiple possible)",
       "serverCount": "{{count}} serveurs",
-      "autoSyncBadge": "Automatique"
+      "autoSyncBadge": "Automatique",
+      "builtinOpenaiRelay": "Les chats existants continuent de fonctionner (relais openai intégré)",
+      "builtinOpenaiRelayHint": "Lors de la synchronisation d'une clé API tierce, conserve le fournisseur openai intégré et le pointe vers le relais afin que les chats existants ne renvoient plus d'erreur 401. Revenir à ChatGPT réinitialise ce réglage."
     },
     "accounts": {
       "showRelayQuota": "Afficher quota relais",
@@ -8362,6 +8373,12 @@
     }
   },
   "codebuddyCli": {
+    "followTitle": "Suivi du compte dans le terminal",
+    "followHint": "Facultatif : la commande codebuddy sans argument dans PowerShell utilise le compte sélectionné dans Cockpit. Les appels avec arguments utilisent toujours la CLI d’origine. Désactivez cette option à tout moment pour retirer le hook.",
+    "followInstall": "Activer le suivi dans le terminal",
+    "followUninstall": "Désactiver le suivi dans le terminal",
+    "followEnabled": "Suivi dans le terminal activé",
+    "followDisabled": "Suivi dans le terminal non activé",
     "launchTitle": "Lancer {{app}}",
     "launchDesktop": "Lancer l’application de bureau",
     "recheck": "Vérifier à nouveau",
@@ -10300,6 +10317,106 @@
       "fileOps": "Fichiers L/É",
       "commands": "Commandes",
       "subagents": "Sous-agents"
+    },
+    "tabs": {
+      "usage": "Utilisation des sessions",
+      "calibration": "Capacité de quota"
+    },
+    "calibration": {
+      "scope": {
+        "tierLabel": "Plage d'offre",
+        "accountLabel": "Compte",
+        "auto": "Auto (Offre la plus active)",
+        "all": "Toutes les offres",
+        "allAccounts": "Tous les comptes de l'offre",
+        "resolved": "Périmètre : {{tier}}"
+      },
+      "filters": {
+        "sinceLabel": "Début personnalisé"
+      },
+      "actions": {
+        "toggleMask": "Masquer les e-mails des comptes",
+        "mask": "Masquer les e-mails",
+        "unmask": "Afficher les e-mails"
+      },
+      "empty": {
+        "title": "Aucun historique d'observation de quota",
+        "desc": "Actualisez vos comptes Antigravity dans Cockpit Tools tout en utilisant l'IDE afin de corréler les baisses de quota avec la consommation locale de tokens."
+      },
+      "attribution": {
+        "attributed": "La dépense en tokens est attribuée par compte selon les plages de session desktop.",
+        "localPool": "Les journaux locaux de tokens sont mutualisés sur cet appareil ; filtrez sur l'offre qui consomme activement le quota pour plus de précision."
+      },
+      "confidence": {
+        "high": "Confiance élevée",
+        "medium": "Confiance moyenne",
+        "low": "Échantillon faible",
+        "lowHint": "La baisse sur cette fenêtre est faible ({{weeklyDrop}}% hebdo / {{h5Drop}}% 5h). L'arrondi entier amplifie la variance tant que <15% du quota hebdomadaire est consommé."
+      },
+      "era": {
+        "custom": "Fenêtre personnalisée",
+        "current": "Cycle {{index}} (Actuel)",
+        "historical": "Cycle {{index}}",
+        "now": "Maintenant"
+      },
+      "kpi": {
+        "weeklyPool": "Quota hebdo 100% est. / compte",
+        "projectedFrom5h": "Réf. 5h×4 : {{usd}}",
+        "h5Pool": "Quota 5h 100% est. / compte",
+        "ratio5hWeekly": "Ratio baisse 5h / hebdo : {{ratio}}×",
+        "no5hRatio": "Échantillon 5h indisponible",
+        "windowSpend": "Dépense & baisse sur la fenêtre",
+        "dropSummary": "-{{weekly}}% hebdo · -{{h5}}% 5h · {{turns}} tours",
+        "cacheMix": "Taux de cache et répartition",
+        "mixObserved": "Répartition observée ({{tokens}})",
+        "mixFallback": "Répartition de réf. (90% cache / 9% ent. / 1% sor.)"
+      },
+      "sections": {
+        "modelCapacity": "Capacité équivalente en tokens par modèle",
+        "modelCapacityHint": "Tarifs officiels horodatés pondérés par la structure de cache active",
+        "cycleHistory": "Historique de calibration par cycle de réinitialisation",
+        "cycleCount": "{{count}} cycles détectés",
+        "accounts": "Comptes et observations de quota",
+        "accountCount": "{{count}} inclus / {{total}} au total"
+      },
+      "columns": {
+        "model": "Modèle",
+        "blendedRate": "Tarif pondéré $/1M",
+        "weeklyCapacity": "100% hebdo / compte",
+        "h5Capacity": "100% 5h / compte",
+        "remainingWeekly": "Restant est. (périmètre)",
+        "cycle": "Cycle",
+        "window": "Fenêtre temporelle",
+        "drops": "Baisse hebdo / 5h",
+        "geminiSpend": "Dépense API Gemini",
+        "weeklyUsd": "USD hebdo 100%",
+        "h5Usd": "USD 5h 100%",
+        "confidence": "Confiance",
+        "account": "Compte",
+        "tier": "Offre",
+        "h5Remaining": "Restant 5h",
+        "weeklyRemaining": "Restant hebdo",
+        "resetAt": "Réinitialisation hebdo",
+        "windowDrop": "Baisse fenêtre"
+      }
+    },
+    "forecast": {
+      "title": "Prévision de quota Antigravity",
+      "basis": "Comptes Pro · jetons en équivalent Gemini 4 Hydrogen",
+      "assumptions": "L’estimation repose sur l’utilisation de Gemini attribuable à un compte au cours des 14 derniers jours complets, en heure locale. Elle suppose une demande uniforme et ne tient compte que de la prochaine réinitialisation signalée pour chaque fenêtre de quota.",
+      "demand": "Demande estimée",
+      "covered": "Couverture estimée",
+      "statusCovered": "Quota connu suffisant",
+      "statusUnknown": "Quota futur inconnu",
+      "statusGap": "Déficit estimé",
+      "todaySlots": "Aujourd’hui par plage horaire",
+      "needHistory": "Il faut davantage de données d’utilisation attribuables aux comptes Pro et des variations observées dans les deux fenêtres de quota pour estimer la demande et sa couverture.",
+      "needQuota": "Aucun relevé actuel n’est disponible pour les quotas de 5 heures et les quotas hebdomadaires des comptes Pro.",
+      "failed": "Impossible de charger les données de prévision du quota.",
+      "splits": "Contributions estimées par compte",
+      "resets": "Réinitialisations signalées",
+      "missingAccounts": "Certaines fenêtres de quota n’ont pas pu être confirmées.",
+      "shortReset": "Réinitialisation du quota de 5 h"
     }
   },
   "t3code": {

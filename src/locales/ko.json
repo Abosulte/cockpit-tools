@@ -158,6 +158,10 @@
     "effort": "추론 수준",
     "concurrency": "동시 작업 수",
     "prompt": "프롬프트",
+    "pinPrompt": "사용자 지정 문제 고정",
+    "replacePinnedPrompt": "고정된 문제 교체",
+    "unpinPrompt": "문제 고정 해제",
+    "savePromptFailed": "사용자 지정 문제를 저장하지 못했습니다. 다시 시도하세요.",
     "accounts": "테스트 계정",
     "accountHelp": "테스트는 프롬프트를 전송하며 각 계정의 할당량을 사용합니다. API 키 계정과 웹 세션만 있는 계정은 제외됩니다.",
     "emptyAccounts": "테스트 가능한 계정 없음",
@@ -2862,6 +2866,7 @@
       "joiner": ", ​",
       "moreItems": "{{items}} ({{total}}개)",
       "quotaReset": "할당량 재설정 자동 깨우기",
+      "quotaResetCooldown": "할당량 초기화 · 최소 대기 {{minutes}}분",
       "crontab": "크론탭: {{expr}}",
       "daily": "매일 {{times}}{{suffix}}",
       "weekly": "매주 {{days}} {{times}}{{suffix}}",
@@ -2944,6 +2949,7 @@
       "acpTokenLimit": "ACP는 CLI의 출력 한도를 사용합니다.",
       "transportClientless": "클라이언트 없이",
       "modelSelect": "모델 선택",
+      "targetNotListed": "현재 목록에 없음",
       "modelHint": "같은 할당량 그룹에서는 하나의 모델을 추천합니다. 여러 모델은 순차 실행됩니다.",
       "modelsEmpty": "추천 모델 없음",
       "accountSelect": "계정 선택",
@@ -2978,6 +2984,9 @@
       "crontabPreviewEmpty": "유효한 Crontab 표현식을 입력하세요",
       "weeklyQuotaResetOnly": "주간 할당량이 초기화된 후에만 깨우기",
       "weeklyQuotaResetHint": "선택한 각 계정은 해당 계정의 주간 할당량이 초기화된 후에 깨어납니다.",
+      "quotaResetCooldownLabel": "최소 깨우기 대기 시간",
+      "quotaResetCooldownHint": "일반 할당량 초기화 깨우기 사이의 최소 간격입니다. 최소 {{min}}분이며 주간 초기화에는 적용되지 않습니다.",
+      "quotaResetCooldownInvalid": "{{min}}~{{max}} 사이의 정수(분)를 입력하세요.",
       "timeWindowEnabled": "시간 창 사용",
       "timeWindowHint": "활성화하면 할당량 재설정은 창 내에서만 동작하며, 밖에서는 고정 시간 사용.",
       "timeWindow": "할당량 재설정 시간 창",
@@ -6019,7 +6028,9 @@
       "serverList": "서버",
       "serverListLead": "동기화 대상 선택(여러 개 선택 가능)",
       "serverCount": "{{count}}대",
-      "autoSyncBadge": "자동"
+      "autoSyncBadge": "자동",
+      "builtinOpenaiRelay": "기존 채팅 호환 (내장 openai 릴레이)",
+      "builtinOpenaiRelayHint": "서드파티 API Key 동기화 시 내장 openai 공급자를 유지하고 릴레이 URL을 가리켜 기존 채팅의 401 오류를 방지합니다. ChatGPT로 전환하면 자동으로 지워집니다."
     },
     "accounts": {
       "showRelayQuota": "중계 한도 표시",
@@ -8362,6 +8373,12 @@
     }
   },
   "codebuddyCli": {
+    "followTitle": "터미널 계정 연동",
+    "followHint": "선택 사항: PowerShell에서 인수 없이 codebuddy를 실행하면 Cockpit에서 선택한 계정을 사용합니다. 인수가 있는 호출은 기존 CLI를 사용합니다. 언제든지 비활성화하여 후크를 제거할 수 있습니다.",
+    "followInstall": "터미널 계정 연동 활성화",
+    "followUninstall": "터미널 계정 연동 비활성화",
+    "followEnabled": "터미널 계정 연동이 활성화됨",
+    "followDisabled": "터미널 계정 연동이 비활성화됨",
     "launchTitle": "{{app}} 실행",
     "launchDesktop": "데스크톱 앱 실행",
     "recheck": "다시 확인",
@@ -10300,6 +10317,106 @@
       "fileOps": "파일 읽기/쓰기",
       "commands": "명령 실행",
       "subagents": "서브에이전트"
+    },
+    "tabs": {
+      "usage": "세션 사용량",
+      "calibration": "할당량 용량 보정"
+    },
+    "calibration": {
+      "scope": {
+        "tierLabel": "등급 범위",
+        "accountLabel": "계정",
+        "auto": "자동 (가장 활성화된 등급)",
+        "all": "전체 등급",
+        "allAccounts": "등급 내 모든 계정",
+        "resolved": "적용 범위: {{tier}}"
+      },
+      "filters": {
+        "sinceLabel": "사용자 지정 시작"
+      },
+      "actions": {
+        "toggleMask": "계정 이메일 가리기/표시",
+        "mask": "이메일 가리기",
+        "unmask": "이메일 표시"
+      },
+      "empty": {
+        "title": "아직 기록된 할당량 관측 내역이 없습니다",
+        "desc": "IDE를 사용하는 동안 Cockpit Tools에서 Antigravity 계정 할당량을 새로고침하면 소모율과 로컬 토큰 사용량을 연결해 추정할 수 있습니다."
+      },
+      "attribution": {
+        "attributed": "데스크톱 세션 소유 구간을 기준으로 계정별 토큰 비용을 정확히 귀속했습니다.",
+        "localPool": "이 기기의 전체 Antigravity 세션 로그를 합산합니다. 최고 정확도를 위해 실제로 할당량을 소모하는 등급으로 필터링하세요."
+      },
+      "confidence": {
+        "high": "높은 신뢰도",
+        "medium": "보통 신뢰도",
+        "low": "표본 부족",
+        "lowHint": "이 구간의 소모량이 적습니다(주간 {{weeklyDrop}}% / 5시간 {{h5Drop}}%). 주간 할당량을 15% 이상 소모할 때까지 정수 반올림 편차가 클 수 있습니다."
+      },
+      "era": {
+        "custom": "사용자 지정 구간",
+        "current": "주기 {{index}} (현재)",
+        "historical": "주기 {{index}}",
+        "now": "현재"
+      },
+      "kpi": {
+        "weeklyPool": "계정당 100% 주간 풀 추정 가치",
+        "projectedFrom5h": "5h×4 추정: {{usd}}",
+        "h5Pool": "계정당 100% 5시간 풀 추정 가치",
+        "ratio5hWeekly": "5시간 / 주간 소모 비율: {{ratio}}×",
+        "no5hRatio": "5시간 소모 표본 없음",
+        "windowSpend": "구간 사용액 및 할당량 감소",
+        "dropSummary": "주간 -{{weekly}}% · 5h -{{h5}}% · {{turns}}턴",
+        "cacheMix": "프롬프트 캐시 적중률 및 구성",
+        "mixObserved": "실측 비율 ({{tokens}})",
+        "mixFallback": "기준 비율 (캐시 90% / 입력 9% / 출력 1%)"
+      },
+      "sections": {
+        "modelCapacity": "모델별 등가 토큰 용량",
+        "modelCapacityHint": "시점별 공식 단가와 실제 캐시 구성을 반영한 가중 추정치",
+        "cycleHistory": "초기화 주기별 보정 기록",
+        "cycleCount": "{{count}}개 주기 감지됨",
+        "accounts": "계정 및 할당량 관측 내역",
+        "accountCount": "범위 내 {{count}}개 / 전체 {{total}}개"
+      },
+      "columns": {
+        "model": "모델",
+        "blendedRate": "가중 단가 $/1M",
+        "weeklyCapacity": "계정당 100% 주간",
+        "h5Capacity": "계정당 100% 5시간",
+        "remainingWeekly": "예상 잔여량 (범위 합계)",
+        "cycle": "주기",
+        "window": "시간 구간",
+        "drops": "주간 / 5시간 감소",
+        "geminiSpend": "Gemini API 환산액",
+        "weeklyUsd": "100% 주간 USD",
+        "h5Usd": "100% 5시간 USD",
+        "confidence": "신뢰도",
+        "account": "계정",
+        "tier": "등급",
+        "h5Remaining": "5시간 잔여",
+        "weeklyRemaining": "주간 잔여",
+        "resetAt": "주간 초기화",
+        "windowDrop": "구간 감소"
+      }
+    },
+    "forecast": {
+      "title": "Antigravity 할당량 예측",
+      "basis": "Pro 계정 · Gemini 4 Hydrogen 환산 토큰",
+      "assumptions": "현지 시간 기준으로 오늘을 제외한 최근 14일 동안 계정에 귀속할 수 있는 Gemini 사용량을 바탕으로 추정합니다. 수요는 균등하다고 가정하며, 각 할당량 기간에는 보고된 다음 초기화만 반영합니다.",
+      "demand": "예상 수요",
+      "covered": "예상 충당량",
+      "statusCovered": "확인된 할당량으로 충당 가능",
+      "statusUnknown": "향후 할당량 미확인",
+      "statusGap": "예상 부족량",
+      "todaySlots": "오늘의 시간대별 내역",
+      "needHistory": "수요와 충당량을 추정하려면 Pro 계정에 귀속할 수 있는 사용량과 두 할당량 기간의 변화 기록이 더 필요합니다.",
+      "needQuota": "Pro 계정의 현재 5시간 및 주간 할당량 측정값이 없습니다.",
+      "failed": "할당량 예측 데이터를 불러오지 못했습니다.",
+      "splits": "계정별 예상 분담량",
+      "resets": "보고된 초기화",
+      "missingAccounts": "일부 계정의 할당량 기간을 확인하지 못했습니다.",
+      "shortReset": "5시간 할당량 초기화"
     }
   },
   "t3code": {

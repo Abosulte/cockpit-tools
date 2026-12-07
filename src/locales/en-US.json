@@ -158,6 +158,10 @@
     "effort": "Reasoning",
     "concurrency": "Concurrency",
     "prompt": "Prompt",
+    "pinPrompt": "Pin custom question",
+    "replacePinnedPrompt": "Replace pinned question",
+    "unpinPrompt": "Unpin question",
+    "savePromptFailed": "Could not save the custom question. Try again.",
     "accounts": "Test accounts",
     "accountHelp": "Tests send prompts and consume each account’s quota. API key and web-session-only accounts are excluded.",
     "emptyAccounts": "No eligible accounts",
@@ -3107,6 +3111,7 @@
       "joiner": ", ",
       "moreItems": "{{items}} ({{total}} items)",
       "quotaReset": "Quota reset auto wakeup",
+      "quotaResetCooldown": "Quota reset · minimum cooldown {{minutes}} min",
       "crontab": "Crontab: {{expr}}",
       "daily": "Daily {{times}}{{suffix}}",
       "weekly": "Weekly {{days}} {{times}}{{suffix}}",
@@ -3189,6 +3194,7 @@
       "acpTokenLimit": "ACP uses the CLI’s output limit.",
       "transportClientless": "Clientless wakeup",
       "modelSelect": "Model selection",
+      "targetNotListed": "Not currently listed",
       "modelHint": "For the same quota group, choose one model. Multiple models trigger in sequence.",
       "modelsEmpty": "No recommended models",
       "accountSelect": "Account selection",
@@ -3223,6 +3229,9 @@
       "crontabPreviewEmpty": "Please enter a valid Crontab expression",
       "weeklyQuotaResetOnly": "Wake only after weekly quota resets",
       "weeklyQuotaResetHint": "Each selected account wakes after its own weekly quota resets.",
+      "quotaResetCooldownLabel": "Minimum wakeup cooldown",
+      "quotaResetCooldownHint": "Minimum time between ordinary quota-reset wakeups. At least {{min}} minutes; does not apply to weekly resets.",
+      "quotaResetCooldownInvalid": "Enter a whole number of minutes from {{min}} to {{max}}.",
       "timeWindowEnabled": "Enable time window",
       "timeWindowHint": "When enabled, quota reset triggers only within the window; outside uses fixed times.",
       "timeWindow": "Quota reset active window",
@@ -6264,7 +6273,9 @@
       "serverList": "Servers",
       "serverListLead": "Select sync targets (multiple allowed)",
       "serverCount": "{{count}}",
-      "autoSyncBadge": "Auto"
+      "autoSyncBadge": "Auto",
+      "builtinOpenaiRelay": "Keep existing chats working (built-in openai relay)",
+      "builtinOpenaiRelayHint": "When syncing a third-party API key, keep the built-in openai provider and point it at the relay so existing chats stop returning 401. Switching back to ChatGPT clears it."
     },
     "accounts": {
       "showRelayQuota": "Show relay quota",
@@ -9042,6 +9053,12 @@
     }
   },
   "codebuddyCli": {
+    "followTitle": "Terminal account following",
+    "followHint": "Opt-in: lets a plain 'codebuddy' command in PowerShell follow the account selected in Cockpit. Bare invocations follow; explicit arguments still go to the real CLI. Disable at any time to remove the hook.",
+    "followInstall": "Enable terminal following",
+    "followUninstall": "Disable terminal following",
+    "followEnabled": "Terminal following enabled",
+    "followDisabled": "Terminal following not enabled",
     "launchTitle": "Launch {{app}}",
     "launchDesktop": "Launch Desktop",
     "recheck": "Check again",
@@ -10601,6 +10618,106 @@
       "fileOps": "File R / W",
       "commands": "Commands",
       "subagents": "Subagents"
+    },
+    "tabs": {
+      "usage": "Session Usage",
+      "calibration": "Quota Capacity"
+    },
+    "calibration": {
+      "scope": {
+        "tierLabel": "Tier Scope",
+        "accountLabel": "Account",
+        "auto": "Auto (Most active tier)",
+        "all": "All tiers",
+        "allAccounts": "All accounts in tier",
+        "resolved": "Scope: {{tier}}"
+      },
+      "filters": {
+        "sinceLabel": "Custom Start"
+      },
+      "actions": {
+        "toggleMask": "Mask account emails",
+        "mask": "Mask Emails",
+        "unmask": "Show Emails"
+      },
+      "empty": {
+        "title": "No quota observation history recorded yet",
+        "desc": "Refresh your Antigravity accounts in Cockpit Tools while using the IDE so quota drops can be correlated against local token consumption."
+      },
+      "attribution": {
+        "attributed": "Token spend is attributed per account using desktop session ownership spans.",
+        "localPool": "Local token logs are pooled across Antigravity sessions on this device; filter to the tier actively consuming quota for highest accuracy."
+      },
+      "confidence": {
+        "high": "High confidence",
+        "medium": "Medium confidence",
+        "low": "Low sample",
+        "lowHint": "Sample drop in this window is small ({{weeklyDrop}}% weekly / {{h5Drop}}% 5h). Integer percentage rounding can amplify variance until ≥15% weekly quota is consumed."
+      },
+      "era": {
+        "custom": "Custom window",
+        "current": "Cycle {{index}} (Current)",
+        "historical": "Cycle {{index}}",
+        "now": "Now"
+      },
+      "kpi": {
+        "weeklyPool": "Est. 100% Weekly Pool / Account",
+        "projectedFrom5h": "5h×4 ref: {{usd}}",
+        "h5Pool": "Est. 100% 5h Pool / Account",
+        "ratio5hWeekly": "5h / Weekly drop ratio: {{ratio}}×",
+        "no5hRatio": "5h drop sample unavailable",
+        "windowSpend": "Window Spend & Quota Drop",
+        "dropSummary": "-{{weekly}}% weekly · -{{h5}}% 5h · {{turns}} turns",
+        "cacheMix": "Prompt Cache Hit & Mix",
+        "mixObserved": "Observed mix ({{tokens}})",
+        "mixFallback": "Reference mix (90% cache / 9% in / 1% out)"
+      },
+      "sections": {
+        "modelCapacity": "Equivalent Model Token Capacity",
+        "modelCapacityHint": "Time-aware official rates weighted by active cache structure",
+        "cycleHistory": "Reset Cycle Calibration History",
+        "cycleCount": "{{count}} detected cycles",
+        "accounts": "Accounts & Quota Observations",
+        "accountCount": "{{count}} in scope / {{total}} total"
+      },
+      "columns": {
+        "model": "Model",
+        "blendedRate": "Blended $/1M",
+        "weeklyCapacity": "100% Weekly / Account",
+        "h5Capacity": "100% 5h / Account",
+        "remainingWeekly": "Est. Remaining (Scope)",
+        "cycle": "Cycle",
+        "window": "Time Window",
+        "drops": "Weekly / 5h Drop",
+        "geminiSpend": "Gemini API Spend",
+        "weeklyUsd": "100% Weekly USD",
+        "h5Usd": "100% 5h USD",
+        "confidence": "Confidence",
+        "account": "Account",
+        "tier": "Tier",
+        "h5Remaining": "5h Remaining",
+        "weeklyRemaining": "Weekly Remaining",
+        "resetAt": "Weekly Reset",
+        "windowDrop": "Window Drop"
+      }
+    },
+    "forecast": {
+      "title": "Antigravity quota forecast",
+      "basis": "Pro accounts · Gemini 4 Hydrogen-equivalent tokens",
+      "assumptions": "Uses attributable Gemini usage from the last 14 full local days. The estimate spreads demand evenly and uses only the next reset reported for each quota window.",
+      "demand": "Estimated demand",
+      "covered": "Estimated covered amount",
+      "statusCovered": "Covered with known quota",
+      "statusUnknown": "Future quota unknown",
+      "statusGap": "Estimated shortfall",
+      "todaySlots": "Today by time window",
+      "needHistory": "More attributable Pro usage and observed changes in both quota windows are needed to estimate demand and coverage.",
+      "needQuota": "Current 5-hour and weekly readings are unavailable for the Pro accounts.",
+      "failed": "Could not load quota forecast data.",
+      "splits": "Estimated account contributions",
+      "resets": "Reported resets",
+      "missingAccounts": "Some account windows could not be confirmed.",
+      "shortReset": "5-hour reset"
     }
   },
   "antigravity": {
