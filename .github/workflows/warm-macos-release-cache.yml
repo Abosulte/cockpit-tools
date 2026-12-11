@@ -33,7 +33,7 @@ jobs:
       matrix:
         target: [aarch64-apple-darwin, x86_64-apple-darwin]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - id: cache
         uses: ./.github/actions/macos-release-cache
@@ -41,7 +41,7 @@ jobs:
           target: ${{ matrix.target }}
 
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm

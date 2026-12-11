@@ -50,10 +50,10 @@ jobs:
           exit 1
 
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -160,7 +160,7 @@ jobs:
           fi
 
       - name: 📤 Upload release metadata artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-metadata
           retention-days: 7
@@ -174,10 +174,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "npm"
@@ -189,7 +189,7 @@ jobs:
         run: npm exec -- vite build
 
       - name: 📤 Share production frontend
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: build-inputs-release-frontend
           path: dist
@@ -227,7 +227,7 @@ jobs:
       WINDOWS_BUNDLES: ${{ matrix.bundles }}
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 🦀 Rust setup
         uses: dtolnay/rust-toolchain@stable
@@ -240,7 +240,7 @@ jobs:
           target: ${{ matrix.cache_target }}
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "npm"
@@ -252,7 +252,7 @@ jobs:
         run: npm run sync-version
 
       - name: 📥 Reuse production frontend
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: build-inputs-release-frontend
           path: dist
@@ -278,7 +278,7 @@ jobs:
             --output-dir "portable-assets"
 
       - name: 📥 Download release metadata
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: release-metadata
           path: release-metadata
@@ -333,7 +333,7 @@ jobs:
 
       - name: 📦 Upload Windows validation artifacts
         if: needs.prepare-release.outputs.publish != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-windows-${{ matrix.arch }}
           retention-days: 7
@@ -383,7 +383,7 @@ jobs:
       VERSION: ${{ needs.prepare-release.outputs.version }}
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 💾 macOS release build cache
         uses: ./.github/actions/macos-release-cache
@@ -391,7 +391,7 @@ jobs:
           target: aarch64-apple-darwin
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "npm"
@@ -400,7 +400,7 @@ jobs:
         run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: 📥 Reuse production frontend
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: build-inputs-release-frontend
           path: dist
@@ -438,7 +438,7 @@ jobs:
             --output "universal-inputs/aarch64-apple-darwin"
 
       - name: 📤 Share Universal binary inputs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: universal-inputs-aarch64
           path: universal-inputs/aarch64-apple-darwin
@@ -461,7 +461,7 @@ jobs:
         run: node scripts/release/macos-signing.cjs finalize "target/aarch64-apple-darwin/release/bundle"
 
       - name: 📥 Download release metadata
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: release-metadata
           path: release-metadata
@@ -511,7 +511,7 @@ jobs:
 
       - name: 📦 Upload macOS Apple Silicon validation artifacts
         if: needs.prepare-release.outputs.publish != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-macos-aarch64
           retention-days: 7
@@ -565,7 +565,7 @@ jobs:
       VERSION: ${{ needs.prepare-release.outputs.version }}
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 💾 macOS release build cache
         uses: ./.github/actions/macos-release-cache
@@ -573,7 +573,7 @@ jobs:
           target: x86_64-apple-darwin
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "npm"
@@ -582,7 +582,7 @@ jobs:
         run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: 📥 Reuse production frontend
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: build-inputs-release-frontend
           path: dist
@@ -620,7 +620,7 @@ jobs:
             --output "universal-inputs/x86_64-apple-darwin"
 
       - name: 📤 Share Universal binary inputs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: universal-inputs-x86_64
           path: universal-inputs/x86_64-apple-darwin
@@ -643,7 +643,7 @@ jobs:
         run: node scripts/release/macos-signing.cjs finalize "target/x86_64-apple-darwin/release/bundle"
 
       - name: 📥 Download release metadata
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: release-metadata
           path: release-metadata
@@ -693,7 +693,7 @@ jobs:
 
       - name: 📦 Upload macOS Intel validation artifacts
         if: needs.prepare-release.outputs.publish != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-macos-x86_64
           retention-days: 7
@@ -748,7 +748,7 @@ jobs:
       VERSION: ${{ needs.prepare-release.outputs.version }}
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 🦀 Rust setup
         uses: dtolnay/rust-toolchain@stable
@@ -756,7 +756,7 @@ jobs:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "npm"
@@ -765,13 +765,13 @@ jobs:
         run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: 📥 Download ARM binary inputs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: universal-inputs-aarch64
           path: universal-inputs/aarch64-apple-darwin
 
       - name: 📥 Download Intel binary inputs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: universal-inputs-x86_64
           path: universal-inputs/x86_64-apple-darwin
@@ -846,7 +846,7 @@ jobs:
 
       - name: 📦 Upload macOS Universal validation artifacts
         if: needs.prepare-release.outputs.publish != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-macos-universal
           retention-days: 7
@@ -908,7 +908,7 @@ jobs:
       VERSION: ${{ needs.prepare-release.outputs.version }}
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 🐧 Install system dependencies
         run: |
@@ -925,7 +925,7 @@ jobs:
           target: linux-${{ matrix.label }}
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: "npm"
@@ -937,7 +937,7 @@ jobs:
         run: npm run sync-version
 
       - name: 📥 Reuse production frontend
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: build-inputs-release-frontend
           path: dist
@@ -956,7 +956,7 @@ jobs:
           npx tauri build --ci --config src-tauri/tauri.prebuilt-frontend.conf.json
 
       - name: 📥 Download release metadata
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: release-metadata
           path: release-metadata
@@ -1005,7 +1005,7 @@ jobs:
 
       - name: 📦 Upload Linux validation artifacts
         if: needs.prepare-release.outputs.publish != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-linux-${{ matrix.label }}
           retention-days: 7
@@ -1060,13 +1060,13 @@ jobs:
       CLI_ARCH: ${{ matrix.arch }}
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 🦀 Rust setup
         uses: dtolnay/rust-toolchain@stable
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -1104,7 +1104,7 @@ jobs:
 
       - name: 📦 Upload Linux CLI validation artifact
         if: needs.prepare-release.outputs.publish != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: linux-cli-${{ matrix.arch }}
           path: release-assets
@@ -1131,15 +1131,15 @@ jobs:
       VERSION: ${{ needs.prepare-release.outputs.version }}
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
       - name: 📥 Download release metadata
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: release-metadata
           path: release-metadata
@@ -1237,10 +1237,10 @@ jobs:
       VERSION: ${{ needs.prepare-release.outputs.version }}
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: ⚙️ Node.js setup
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
@@ -1287,7 +1287,7 @@ jobs:
       VERSION: ${{ needs.prepare-release.outputs.version }}
     steps:
       - name: 📥 Checkout main branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
 
@@ -1395,22 +1395,22 @@ jobs:
       VERSION: ${{ needs.prepare-release.outputs.version }}
     steps:
       - name: 📥 Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: ⚙️ Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
 
       - name: 📥 Download packaged release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: release-*
           path: validation-workspace
           merge-multiple: true
 
       - name: 📥 Download standalone Linux CLI archives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: linux-cli-*
           path: validation-workspace/release-assets
@@ -1463,7 +1463,7 @@ jobs:
           test -s SHA256SUMS.txt
 
       - name: 📤 Upload complete release validation bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: release-validation-${{ env.VERSION }}
           retention-days: 7
