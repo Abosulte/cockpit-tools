@@ -1,0 +1,104 @@
+diff --git a/src-tauri/src/modules/workbuddy_account.rs b/src-tauri/src/modules/workbuddy_account.rs
+index 3457bd1..b467d5a 100644
+--- a/src-tauri/src/modules/workbuddy_account.rs
++++ b/src-tauri/src/modules/workbuddy_account.rs
+@@ -18,6 +18,7 @@ const ACCOUNTS_INDEX_FILE: &str = "workbuddy_accounts.json";
+ const ACCOUNTS_DIR: &str = "workbuddy_accounts";
+ const WORKBUDDY_QUOTA_ALERT_COOLDOWN_SECONDS: i64 = 10 * 60;
+ const WORKBUDDY_AUTH_FILE_NAME: &str = "workbuddy-desktop.info";
++const WORKBUDDY_AUTH_MIGRATION_MARKER_SUFFIX: &str = ".migrated";
+ 
+ lazy_static::lazy_static! {
+     static ref WORKBUDDY_ACCOUNT_INDEX_LOCK: Mutex<()> = Mutex::new(());
+@@ -1290,7 +1291,45 @@ pub(super) fn get_workbuddy_shared_auth_dir() -> Option<PathBuf> {
+     None
+ }
+ 
++/// WorkBuddy 5.13+ 把登录态迁到守护进程认证目录（默认 `~/.workbuddy/auth`）。
++///
++/// 旧版 `CodeBuddyExtension/Data/Public/auth` 只在官方客户端首次迁移时被读取一次，
++/// 之后守护进程只认自己的目录；继续写旧路径会被客户端完全忽略。
++fn get_workbuddy_daemon_auth_dir() -> Option<PathBuf> {
++    let config_dir = std::env::var("WORKBUDDY_CONFIG_DIR")
++        .ok()
++        .map(|value| value.trim().to_string())
++        .filter(|value| !value.is_empty())
++        .map(PathBuf::from)
++        .or_else(|| dirs::home_dir().map(|home| home.join(".workbuddy")))?;
++    Some(config_dir.join("auth"))
++}
++
++fn workbuddy_auth_migration_marker_path(auth_file: &Path) -> PathBuf {
++    PathBuf::from(format!(
++        "{}{}",
++        auth_file.to_string_lossy(),
++        WORKBUDDY_AUTH_MIGRATION_MARKER_SUFFIX
++    ))
++}
++
++/// 选择官方客户端真正会读取的登录信息文件。
++///
++/// 守护进程目录已存在文件或迁移标记时以它为权威；否则回退旧版共享目录。
+ pub fn get_default_workbuddy_auth_file_path() -> Option<PathBuf> {
++    let daemon_file =
++        get_workbuddy_daemon_auth_dir().map(|dir| dir.join(WORKBUDDY_AUTH_FILE_NAME));
++    if let Some(daemon_file) = daemon_file {
++        if daemon_file.is_file()
++            || workbuddy_auth_migration_marker_path(&daemon_file).is_file()
++        {
++            return Some(daemon_file);
++        }
++    }
++    get_workbuddy_shared_auth_dir().map(|dir| dir.join(WORKBUDDY_AUTH_FILE_NAME))
++}
++
++fn legacy_workbuddy_auth_file_path() -> Option<PathBuf> {
+     get_workbuddy_shared_auth_dir().map(|dir| dir.join(WORKBUDDY_AUTH_FILE_NAME))
+ }
+ 
+@@ -1948,7 +1987,44 @@ fn parse_local_auth_secret(
+ pub fn write_account_to_default_client(account: &WorkbuddyAccount) -> Result<(), String> {
+     let auth_file = get_default_workbuddy_auth_file_path()
+         .ok_or_else(|| "无法定位默认 WorkBuddy 登录信息路径".to_string())?;
+-    write_account_to_auth_file(account, &auth_file)
++    seed_default_client_auth_file_from_legacy(&auth_file);
++    write_account_to_auth_file(account, &auth_file)?;
++    // 旧版目录保留镜像，避免 5.12 及更早客户端、扩展与 CLI 读到旧账号。
++    // 镜像失败不影响切号结果，权威文件已写入并校验。
++    if let Some(legacy_file) = legacy_workbuddy_auth_file_path() {
++        if legacy_file != auth_file && legacy_file.is_file() {
++            if let Err(error) = write_account_to_auth_file(account, &legacy_file) {
++                logger::log_warn(&format!(
++                    "[WorkBuddy Account] 同步旧版登录信息失败（不影响切号）: {}",
++                    error
++                ));
++            }
++        }
++    }
++    Ok(())
++}
++
++/// 5.13+ 守护进程文件缺失但旧版文件仍在时，先用旧文件内容落到新路径作为模板，
++/// 保留官方客户端的多账号列表，再覆写为切号目标。
++fn seed_default_client_auth_file_from_legacy(auth_file: &Path) {
++    if auth_file.exists() {
++        return;
++    }
++    let Some(legacy_file) = legacy_workbuddy_auth_file_path() else {
++        return;
++    };
++    if legacy_file == auth_file || !legacy_file.is_file() {
++        return;
++    }
++    if let Some(parent) = auth_file.parent() {
++        let _ = fs::create_dir_all(parent);
++    }
++    if let Err(error) = fs::copy(&legacy_file, auth_file) {
++        logger::log_warn(&format!(
++            "[WorkBuddy Account] 旧版登录信息迁移到 5.13+ 目录失败: {}",
++            error
++        ));
++    }
+ }
+ 
+ fn write_account_to_auth_file(account: &WorkbuddyAccount, auth_file: &Path) -> Result<(), String> {
