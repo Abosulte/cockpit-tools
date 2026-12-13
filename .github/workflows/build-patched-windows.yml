@@ -79,16 +79,19 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="$(node -e "console.log(require('./package.json').version)")"
+          # upload-artifact already wraps everything in one zip on download.
+          # Emit an extracted directory so the artifact is not a zip-in-zip.
           node scripts/release/build_windows_portable.cjs \
             --version "$VERSION" \
             --release-dir "target/x86_64-pc-windows-msvc/release" \
-            --output-dir "portable-assets"
+            --output-dir "portable-assets" \
+            --layout directory
 
       - name: Upload portable archive
         uses: actions/upload-artifact@v6
         with:
           name: cockpit-patched-windows-x64-portable
-          path: portable-assets/*
+          path: portable-assets/
           retention-days: 14
           if-no-files-found: error
 

@@ -196,7 +196,20 @@ function createZip(entries) {
   return Buffer.concat([localDirectory, centralDirectory, end]);
 }
 
-function buildWindowsPortableArchive({ releaseDir, outputDir, version, executable }) {
+function materializeDirectory(entries, outputDir, archiveRoot) {
+  const rootDir = path.resolve(outputDir, archiveRoot);
+  for (const entry of entries) {
+    const targetPath = path.join(rootDir, path.relative(archiveRoot, entry.archivePath));
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const content = Buffer.isBuffer(entry.content)
+      ? entry.content
+      : fs.readFileSync(entry.sourcePath);
+    fs.writeFileSync(targetPath, content);
+  }
+  return rootDir;
+}
+
+function buildWindowsPortableArchive({ releaseDir, outputDir, version, executable, layout = 'zip' }) {
   const releaseRoot = path.resolve(releaseDir);
   const executablePath = findExecutable(releaseRoot, executable && path.resolve(executable));
   const files = collectPortableFiles({ releaseDir: releaseRoot, executablePath });
@@ -217,6 +230,14 @@ function buildWindowsPortableArchive({ releaseDir, outputDir, version, executabl
   });
 
   fs.mkdirSync(outputDir, { recursive: true });
+  if (layout === 'directory') {
+    // Fork CI uploads this directory as an artifact; GitHub Actions wraps the
+    // artifact in a zip, so emitting files directly avoids a zip-inside-zip.
+    return materializeDirectory(entries, outputDir, archiveRoot);
+  }
+  if (layout !== 'zip') {
+    throw new Error(`Unknown layout: ${layout} (expected "zip" or "directory")`);
+  }
   const outputPath = path.join(outputDir, `${archiveRoot}.zip`);
   fs.writeFileSync(outputPath, createZip(entries));
   return outputPath;
@@ -224,13 +245,16 @@ function buildWindowsPortableArchive({ releaseDir, outputDir, version, executabl
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
+  const layout = args.layout || 'zip';
   const outputPath = buildWindowsPortableArchive({
     releaseDir: requiredArg(args, 'release-dir'),
     outputDir: requiredArg(args, 'output-dir'),
     version: requiredArg(args, 'version'),
     executable: args.executable,
+    layout,
   });
-  console.log(`Windows portable archive created at ${outputPath}`);
+  const label = layout === 'directory' ? 'directory' : 'archive';
+  console.log(`Windows portable ${label} created at ${outputPath}`);
 }
 
 if (require.main === module) {
