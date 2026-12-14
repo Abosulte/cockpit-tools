@@ -1,90 +1,10 @@
 //! Windows memory pressure and working-set management for the host and its main WebView.
 
-/// Coalescing state for the background worker that owns the WebView memory sync.
-#[cfg(target_os = "windows")]
-struct SyncSlot {
-    running: bool,
-    rerun: bool,
-}
-
-#[cfg(target_os = "windows")]
-static SYNC_SLOT: std::sync::Mutex<SyncSlot> = std::sync::Mutex::new(SyncSlot {
-    running: false,
-    rerun: false,
-});
-
-/// Releases the slot even when the worker unwinds, so later calls are not ignored forever.
-#[cfg(target_os = "windows")]
-struct SyncSlotGuard;
-
-#[cfg(target_os = "windows")]
-impl Drop for SyncSlotGuard {
-    fn drop(&mut self) {
-        let mut slot = SYNC_SLOT
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        slot.running = false;
-    }
-}
-
 /// Lower the WebView2 memory target while the window is hidden or minimized.
 /// The controller remains active for frontend timers that refresh account quotas.
-///
-/// This never runs on the caller's thread. Window event handlers execute on the UI
-/// thread while Tauri still holds its webview manager lock, and both `with_webview`
-/// and `emit_to` need that lock again — doing the work inline deadlocked the whole
-/// process (frozen UI, unresponsive tray icon). The work is handed to a single
-/// background worker instead, and concurrent requests are coalesced into one rerun.
 #[cfg(target_os = "windows")]
 pub(crate) fn sync_main_webview_memory_target<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    {
-        let mut slot = SYNC_SLOT
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if slot.running {
-            slot.rerun = true;
-            return;
-        }
-        slot.running = true;
-        slot.rerun = false;
-    }
-
-    let app = app.clone();
-    let spawned = std::thread::Builder::new()
-        .name("cockpit-webview-memory".to_string())
-        .spawn(move || {
-            let _guard = SyncSlotGuard;
-            loop {
-                apply_main_webview_memory_target(&app);
-                let mut slot = SYNC_SLOT
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                if !slot.rerun {
-                    return;
-                }
-                slot.rerun = false;
-            }
-        });
-
-    if spawned.is_err() {
-        let mut slot = SYNC_SLOT
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        slot.running = false;
-        slot.rerun = false;
-        super::logger::log_warn("[Memory] 无法启动 WebView 内存同步线程");
-    }
-}
-
-/// Body of the sync, always executed on the background worker.
-///
-/// The `with_webview` closure only performs native WebView2 calls and reports the
-/// visibility it observed; emitting from inside it would re-enter the webview manager
-/// while the dispatch is still in progress, which is what deadlocked the UI thread.
-#[cfg(target_os = "windows")]
-fn apply_main_webview_memory_target<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
     use tauri::{Emitter, EventTarget, Manager};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
@@ -100,60 +20,56 @@ fn apply_main_webview_memory_target<R: tauri::Runtime>(app: &tauri::AppHandle<R>
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    let Ok(handle) = window.hwnd() else {
-        return;
-    };
-    let handle = handle.0 as isize;
-    // Defaults to the last reported state so a failed dispatch cannot emit a stale value.
-    let observed = Arc::new(AtomicBool::new(LAST_VISIBLE.load(Ordering::Relaxed)));
-    let report = Arc::clone(&observed);
-    let _ = window.with_webview(move |webview| {
+    // Wry holds its window ID lock while running with_webview on the UI thread.
+    // A subscribed JS listener makes emit_to evaluate a script and take that
+    // same lock. Publish visibility before entering the controller callback.
+    let _ = app.run_on_main_thread(move || {
         // Query the native window on the WebView thread. A queued resize can be
         // processed after the user has already restored or hidden the window.
-        let hwnd = HWND(handle as _);
+        let Ok(handle) = window.hwnd() else { return };
+        let hwnd = HWND(handle.0);
         // SAFETY: hwnd is the native handle of the main window on this UI thread.
         let visible = unsafe { !IsIconic(hwnd).as_bool() && IsWindowVisible(hwnd).as_bool() };
-        report.store(visible, Ordering::Relaxed);
-        // SAFETY: Wry provides the live controller on its owning UI thread.
-        unsafe {
-            let (target, label) = if visible {
-                (COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, "normal")
-            } else {
-                (COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, "low")
-            };
-            let Ok(webview) = webview.controller().CoreWebView2() else {
-                return;
-            };
-            // Older installed WebView2 runtimes may not expose this interface.
-            let Ok(webview) = webview.cast::<ICoreWebView2_19>() else {
-                return;
-            };
-            let mut current = COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL;
-            if webview.MemoryUsageTargetLevel(&mut current).is_ok() && current != target {
-                match webview.SetMemoryUsageTargetLevel(target) {
-                    Ok(()) => super::logger::log_info(&format!(
-                        "[Memory] Main WebView2 memory target: {label}"
-                    )),
-                    Err(error) => super::logger::log_warn(&format!(
-                        "[Memory] Failed to set the main WebView2 memory target: {error}"
-                    )),
+        if visible != LAST_VISIBLE.load(Ordering::Relaxed)
+            && window
+                .emit_to(
+                    EventTarget::webview_window("main"),
+                    "main-window-content-visibility",
+                    visible,
+                )
+                .is_ok()
+        {
+            LAST_VISIBLE.store(visible, Ordering::Relaxed);
+        }
+        let _ = window.with_webview(move |webview| {
+            // SAFETY: Wry provides the live controller on its owning UI thread.
+            unsafe {
+                let (target, label) = if visible {
+                    (COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, "normal")
+                } else {
+                    (COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, "low")
+                };
+                let Ok(webview) = webview.controller().CoreWebView2() else {
+                    return;
+                };
+                // Older installed WebView2 runtimes may not expose this interface.
+                let Ok(webview) = webview.cast::<ICoreWebView2_19>() else {
+                    return;
+                };
+                let mut current = COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL;
+                if webview.MemoryUsageTargetLevel(&mut current).is_ok() && current != target {
+                    match webview.SetMemoryUsageTargetLevel(target) {
+                        Ok(()) => super::logger::log_info(&format!(
+                            "[Memory] Main WebView2 memory target: {label}"
+                        )),
+                        Err(error) => super::logger::log_warn(&format!(
+                            "[Memory] Failed to set the main WebView2 memory target: {error}"
+                        )),
+                    }
                 }
             }
-        }
+        });
     });
-
-    let visible = observed.load(Ordering::Relaxed);
-    if visible != LAST_VISIBLE.load(Ordering::Relaxed)
-        && app
-            .emit_to(
-                EventTarget::webview_window("main"),
-                "main-window-content-visibility",
-                visible,
-            )
-            .is_ok()
-    {
-        LAST_VISIBLE.store(visible, Ordering::Relaxed);
-    }
 }
 
 /// Defer optional work before Windows exhausts system-wide commit capacity.
@@ -251,6 +167,80 @@ mod tests {
     #[test]
     fn trim_idle_process_memory_does_not_panic() {
         trim_idle_process_memory();
+    }
+
+    // The dispatcher lock belongs to Wry. A mock Rust event listener cannot
+    // reproduce the synchronous script evaluation that caused the tray freeze.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "opens an isolated WebView2 window on an interactive Windows desktop"]
+    fn webview_listener_receives_hide_and_restore_without_deadlock() {
+        use std::{sync::mpsc, time::Duration};
+        use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+
+        let (tx, rx) = mpsc::channel();
+        let ui = std::thread::spawn(move || {
+            let data = tempfile::tempdir().unwrap();
+            let webview_dir = data.path().join("webview");
+            let mut context = crate::create_app_context();
+            context.config_mut().app.windows.clear();
+            context.config_mut().build.dev_url = None;
+            let app = tauri::Builder::default()
+                .any_thread()
+                .setup(move |app| {
+                    WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                        .data_directory(webview_dir)
+                        .inner_size(320., 160.)
+                        .on_web_resource_request(|_, response| {
+                            *response.status_mut() = tauri::http::StatusCode::OK;
+                            response.headers_mut().insert("content-type", "text/html".parse().unwrap());
+                            *response.body_mut() = std::borrow::Cow::Borrowed(b"<!doctype html><title>Visibility test</title>");
+                        })
+                        .initialization_script(r#"
+                          window.addEventListener('DOMContentLoaded', async () => {
+                            const api = window.__TAURI_INTERNALS__;
+                            await api.invoke('plugin:event|listen', {
+                              event: 'main-window-content-visibility',
+                              target: {kind: 'WebviewWindow', label: 'main'},
+                              handler: api.transformCallback(e => api.invoke(e.payload ? 'shown' : 'hidden'))
+                            });
+                            await api.invoke('begin');
+                          }, {once: true});
+                        "#)
+                        .build()?;
+                    Ok(())
+                })
+                .invoke_handler(move |invoke| {
+                    let window = invoke.message.webview();
+                    let app = window.app_handle();
+                    match invoke.message.command() {
+                        "begin" => {
+                            let main = app.get_webview_window("main").unwrap();
+                            app.run_on_main_thread(move || {
+                                main.hide().unwrap();
+                                super::sync_main_webview_memory_target(main.app_handle());
+                                main.show().unwrap();
+                                super::sync_main_webview_memory_target(main.app_handle());
+                            }).unwrap();
+                        }
+                        "hidden" => tx.send(false).unwrap(),
+                        "shown" => {
+                            tx.send(true).unwrap();
+                            app.exit(0);
+                        }
+                        _ => return false,
+                    }
+                    invoke.resolver.resolve(());
+                    true
+                })
+                .build(context)
+                .unwrap();
+            app.run_return(|_, _| {})
+        });
+        for expected in [false, true] {
+            assert_eq!(rx.recv_timeout(Duration::from_secs(15)), Ok(expected));
+        }
+        assert_eq!(ui.join().unwrap(), 0);
     }
 
     #[cfg(target_os = "windows")]
