@@ -15,6 +15,7 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -735,6 +736,34 @@ function MainApp() {
       toggleSavedSidebar();
     }
   };
+  const [mainWrapperGlide, setMainWrapperGlide] = useState<'collapsing' | 'expanding' | null>(null);
+  const prevClassicSidebarStateRef = useRef({
+    mode: sideNavLayoutMode,
+    collapsed: sideNavClassicCollapsed,
+  });
+
+  useLayoutEffect(() => {
+    const prev = prevClassicSidebarStateRef.current;
+    prevClassicSidebarStateRef.current = {
+      mode: sideNavLayoutMode,
+      collapsed: sideNavClassicCollapsed,
+    };
+    if (sideNavLayoutMode !== 'classic' || prev.mode !== 'classic') {
+      setMainWrapperGlide(null);
+      return;
+    }
+    if (prev.collapsed !== sideNavClassicCollapsed) {
+      setMainWrapperGlide(sideNavClassicCollapsed ? 'collapsing' : 'expanding');
+    }
+  }, [sideNavLayoutMode, sideNavClassicCollapsed]);
+
+  useEffect(() => {
+    if (!mainWrapperGlide) return;
+    const timer = window.setTimeout(() => {
+      setMainWrapperGlide(null);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [mainWrapperGlide]);
   const sideNavClassicFirstSyncDone = useSideNavLayoutStore((state) => state.classicFirstSyncDone);
   const markSideNavClassicFirstSyncDone = useSideNavLayoutStore((state) => state.markClassicFirstSyncDone);
   const syncSidebarEntriesFromDashboard = usePlatformLayoutStore((state) => state.syncSidebarEntriesFromDashboard);
@@ -1925,6 +1954,7 @@ function MainApp() {
         requiresInstall: true,
       });
       writeUpdateLog('info', `统一更新下载完成，等待重启安装: version=${downloadedUpdate.version}`);
+      return downloadedUpdate.version;
     } catch (error) {
       if (isUpdaterCanceledError(error) || updateCancelRequestedRef.current || updateDownloadTaskIdRef.current !== taskId) {
         writeUpdateLog('info', `统一更新下载已取消: version=${expectedVersion}`);
@@ -2389,11 +2419,15 @@ function MainApp() {
                   currentVersion: preparedUpdateInfo.current_version,
                   latestVersion: preparedUpdateInfo.latest_version,
                 });
-                openAutomaticUpdatePrompt(update.version, updatePromptMode);
                 console.log('[App] Update found, downloading silently with retry...');
                 writeUpdateLog('info', `检测到新版本，开始静默下载: version=${update.version}`);
                 const silentDownloadStartedAt = performance.now();
-                await runSharedUpdateDownload(update.version, update);
+                const stagedVersion = await runSharedUpdateDownload(update.version, update);
+                // Cancellation and superseded downloads also resolve. Prompt only for the
+                // version actually staged for restart, never while it is downloading.
+                if (stagedVersion === update.version) {
+                  openAutomaticUpdatePrompt(update.version, updatePromptMode);
+                }
                 console.log(
                   `[StartupPerf][UpdateCheck] silent update download finished in ${(performance.now() - silentDownloadStartedAt).toFixed(2)}ms; version=${update.version}`,
                 );
@@ -3727,7 +3761,18 @@ function MainApp() {
         <LogViewerModal mode={logViewerMode} onModeChange={setLogViewerMode} />
       </Suspense>
 
-      <div className="main-wrapper">
+      <div
+        className={`main-wrapper${mainWrapperGlide ? ` is-${mainWrapperGlide}` : ''}`}
+        onAnimationEnd={(event) => {
+          if (
+            event.target === event.currentTarget
+            && (event.animationName === 'main-wrapper-collapse-glide'
+              || event.animationName === 'main-wrapper-expand-glide')
+          ) {
+            setMainWrapperGlide(null);
+          }
+        }}
+      >
         {topRightAdVisible && visibleTopCenterPromoAds.length > 0 ? (
           <TopCenterPromoBanner ads={visibleTopCenterPromoAds} />
         ) : null}

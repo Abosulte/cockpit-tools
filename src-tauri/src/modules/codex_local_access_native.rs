@@ -771,7 +771,40 @@ fn native_quota(account: &CodexAccount) -> i32 {
 
 include!("codex_local_access_native_scheduler.rs");
 
+fn native_thread_choice_removed(
+    collection: &CodexLocalAccessCollection,
+    caller: &native_contract::Caller,
+    account: &str,
+) -> Result<bool, native_contract::ServiceError> {
+    let key = native_caller_key(collection, caller)?;
+    if caller.id == NATIVE_INTERNAL_CALLER || key.is_some_and(|k|
+        k.provider_gateway.is_some() || k.workbuddy_delegate.is_some() || k.model_routing.is_some()
+    ) {
+        return Ok(false);
+    }
+    let members = key.filter(|k| !api_key_inherits_account_pool(k))
+        .map_or(&collection.account_ids, |k| &k.account_ids);
+    Ok(!members.iter().any(|id| id == account))
+}
+
 impl native_contract::Host for NativeHostBridge {
+    fn thread_choice_removed<'a>(
+        &'a self, caller: &'a native_contract::Caller, account: &'a str,
+    ) -> futures_util::future::BoxFuture<'a, Result<bool, native_contract::ServiceError>> {
+        Box::pin(async move {
+            if self.profile_dir.is_some() {
+                return Ok(false);
+            }
+            if let Some(collection) = &self.collection_override {
+                return native_thread_choice_removed(collection, caller, account);
+            }
+            let runtime = gateway_runtime().lock().await;
+            let collection = runtime.collection.as_ref()
+                .ok_or_else(|| native_error(503, "service_unavailable", "API service is not configured"))?;
+            native_thread_choice_removed(collection, caller, account)
+        })
+    }
+
     fn switch_notice<'a>(&'a self, caller: &'a native_contract::Caller, from: &'a str, to: &'a str,
         model: &'a str, reason: String) -> futures_util::future::BoxFuture<'a, Option<String>> {
         Box::pin(async move {
@@ -1685,6 +1718,12 @@ impl native_contract::Host for NativeHostBridge {
                 usage["acp"].is_object() || ["input_tokens", "output_tokens", "prompt_tokens", "completion_tokens", "total_tokens"].iter()
                     .any(|field| usage.get(*field).is_some_and(|value| !value.is_null()))
             }).map(native_usage_capture);
+            // A delegated prompt may span several HTTP/WS requests. The last
+            // request's diagnostics measure only the final handoff.
+            let output_generation_ms = crate::modules::codex_request_summary::paired_generation_ms(
+                Some(&report.account_id), diagnostics.and_then(|d| d.output_generation_ms),
+                usage.as_ref().and_then(|u| u.token_breakdown.as_ref()?.acp.as_ref()?.generation_ms),
+            );
             let connection_source = match report.peer_ip {
                 Some(peer) => Some(classify_native_request_peer(peer).await),
                 None => None,
@@ -1713,7 +1752,7 @@ impl native_contract::Host for NativeHostBridge {
                     request_id: diagnostics.map(|d| d.request_id.as_str()),
                     client_instance_id: diagnostics.and_then(|d| d.client_instance_id.as_deref()),
                     first_response_ms: diagnostics.and_then(|d| d.first_response_ms),
-                    output_generation_ms: diagnostics.and_then(|d| d.output_generation_ms),
+                    output_generation_ms,
                     input_text_characters: report.input_text_characters,
                     service_tier: effective_billing_service_tier(
                         report.requested_service_tier.as_deref(),

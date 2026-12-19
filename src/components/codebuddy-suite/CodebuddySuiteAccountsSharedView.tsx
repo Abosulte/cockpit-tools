@@ -1,3 +1,4 @@
+import { AccountGuide, EmptyGuide } from '../../components/account-guide/AccountGuide';
 import { AccountCard } from '../platform/AccountAppearance';
 import { ExternalAuthorizationAction } from '../authorization/ExternalAuthorizationAction';
 import { AccountOverviewToolbar } from '../AccountOverviewToolbar';
@@ -19,6 +20,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  Crosshair,
   Plus,
   RefreshCw,
   Download,
@@ -198,6 +200,7 @@ export interface CodebuddySuiteAccountsPlatformConfig<
   renderCardNotice?: (account: TAccount) => ReactNode;
   /** 卡片操作按钮组里的额外按钮（如单账号探测） */
   renderCardActionExtra?: (account: TAccount) => ReactNode;
+  onBatchProbe?: () => void;
   usagePrefix: string;
   quotaPrefix: string;
   tableUsageClassName: string;
@@ -795,6 +798,7 @@ export function CodebuddySuiteAccountsSharedView<
             <div className="card-actions">
               <button
                 className="card-action-btn success"
+                data-guide-use={account.id}
                 onClick={() => onLaunchAccount ? onLaunchAccount(account) : handleInjectToVSCode?.(account.id)}
                 disabled={!!injecting}
                 title={onLaunchAccount ? t("instances.actions.start") : t("common.shared.switchAccount", "切换账号")}
@@ -934,6 +938,7 @@ export function CodebuddySuiteAccountsSharedView<
             <div className="action-buttons">
               <button
                 className="action-btn success"
+                data-guide-use={account.id}
                 onClick={() => onLaunchAccount ? onLaunchAccount(account) : handleInjectToVSCode?.(account.id)}
                 disabled={!!injecting}
                 title={onLaunchAccount ? t("instances.actions.start") : t("common.shared.switchAccount", "切换账号")}
@@ -1128,13 +1133,16 @@ export function CodebuddySuiteAccountsSharedView<
           </ResponsiveDisclosure>
         </div>
         <div className="toolbar-right">
-          <button
+          <button data-guide-add
             className="btn btn-primary icon-only"
             onClick={() => openAddModal(platformConfig.hideOauthTab ? "json" : "oauth")}
             title={t("common.shared.addAccount", "添加账号")}
           >
             <Plus size={14} />
           </button>
+          {page.guidePlatform && <AccountGuide platform={page.guidePlatform} ready={page.guideReady}
+            accounts={accounts} currentId={currentAccountId} items={filteredAccounts} pagination={pagination}
+            open={showAddModal} close={closeAddModal} busy={addStatus === 'loading'} />}
           <button
             className="btn btn-secondary icon-only"
             onClick={handleRefreshAll}
@@ -1147,6 +1155,18 @@ export function CodebuddySuiteAccountsSharedView<
             />
           </button>
           <ResponsiveDisclosure>
+            {platformConfig.onBatchProbe && (
+              <button
+                type="button"
+                className="btn btn-secondary icon-only"
+                title={t("workbuddy.modelProbe.title")}
+                aria-label={t("workbuddy.modelProbe.title")}
+                aria-haspopup="dialog"
+                onClick={platformConfig.onBatchProbe}
+              >
+                <Crosshair size={14} aria-hidden="true" />
+              </button>
+            )}
             {accountSync && (
               <button
                 className="btn btn-secondary icon-only"
@@ -1266,6 +1286,7 @@ export function CodebuddySuiteAccountsSharedView<
             >
               <Plus size={16} /> {t("common.shared.addAccount", "添加账号")}
             </button>
+            {page.guidePlatform && <EmptyGuide platform={page.guidePlatform} />}
           </div>
         </div>
       ) : filteredAccounts.length === 0 ? (
@@ -1428,6 +1449,7 @@ export function CodebuddySuiteAccountsSharedView<
               </div>
               {!platformConfig.reauthorizingAccount && (
                 <div
+                  data-guide-methods
                   className={`modal-tabs${
                     platformConfig.showPasteJsonTab
                       ? " modal-tabs-four"

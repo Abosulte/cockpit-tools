@@ -1,3 +1,4 @@
+import { guideAdded, guideUsed } from '../components/account-guide/model';
 import { resolveOpenAIUsageConfig, resolveAccountUsageBaseUrl, isOpenAIOfficialUsageAccount } from '../utils/openaiOfficialUsage';
 import { prepareCodexServiceJoins } from "../utils/codexServiceJoin";
 import { scrollElementIntoView } from "../utils/reducedMotion";
@@ -6,6 +7,7 @@ import { canChooseCodexServiceAuthorization } from "../utils/codexAccountService
 import { resolveCodexAccountDisplayName } from "../utils/codexAccountDisplayName";
 import { isCodexRemoteGateway } from '../utils/codexRemotePresentation';
 import { listenSafely as listen } from "../utils/tauriEventListener";
+import { subscribeVisibleInterval } from "../utils/mainWindowContentVisibility";
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactElement } from "react";
 import { RefreshCw, CircleAlert, Eye, EyeOff, Link2 } from "lucide-react";
 import * as codexService from "../services/codexService";
@@ -755,6 +757,7 @@ export function useCodexAccountsAccessController(context: CodexAccountsAccessCon
             );
             await codexInstanceStore.fetchInstances();
             if (deferred) return { projectStateDeferred: true };
+            guideUsed("codex", account.id);
             setLaunchPreviewAccount(null);
             return true;
           }
@@ -767,6 +770,7 @@ export function useCodexAccountsAccessController(context: CodexAccountsAccessCon
               ...(modelRouting && { modelRouting }),
             },
           });
+          guideUsed("codex", account.id);
           await openSwitchedTerminal();
           await codexInstanceStore.fetchInstances();
           return true;
@@ -774,6 +778,7 @@ export function useCodexAccountsAccessController(context: CodexAccountsAccessCon
         setLaunchPreviewAccount(null);
         const switchDefault = async () => {
           await executeCodexAccountSwitch(launchAccount.id, { launchAfterSwitch, launchMode, modelRouting });
+          guideUsed("codex", account.id);
           await openSwitchedTerminal();
         };
         try {
@@ -1560,6 +1565,7 @@ export function useCodexAccountsAccessController(context: CodexAccountsAccessCon
     };
 
     const reportCodexLocalImportSuccess = (account: CodexAccount) => {
+      guideAdded("codex", account);
       page.setAddStatus("success");
       page.setAddMessage(
         t("codex.import.successMsg", "导入成功: {{email}}").replace(
@@ -2015,6 +2021,8 @@ export function useCodexAccountsAccessController(context: CodexAccountsAccessCon
 
         if (warnings.length) {
           setBatchImportError(warnings.join("\n"));
+        } else if (!result.cancelled && !result.failed.length) {
+          guideAdded("codex", result.imported);
         }
         cleanupBatchImportListeners();
         try {
@@ -2582,6 +2590,7 @@ export function useCodexAccountsAccessController(context: CodexAccountsAccessCon
           );
           return;
         }
+        guideAdded("codex", account);
         page.setAddStatus("success");
         page.setAddMessage(
           `${t("codex.import.successMsg", "导入成功: {{email}}").replace(
@@ -2698,6 +2707,7 @@ export function useCodexAccountsAccessController(context: CodexAccountsAccessCon
           page.setAddMessage(warnings.join("\n"));
           return;
         }
+        guideAdded("codex", imported);
         page.setAddStatus("success");
         page.setAddMessage(t("common.shared.token.importSuccessMsg", { count: imported.length }));
         if (addedToService) {
@@ -3118,24 +3128,22 @@ export function useCodexAccountsAccessController(context: CodexAccountsAccessCon
     }, [apiKeyUsageMap]);
 
     useEffect(() => {
-      let active = true;
       let running = false;
-      const refresh = async () => {
-        if (document.hidden || running) return;
+      const refresh = async (canContinue: () => boolean) => {
+        if (running) return;
         running = true;
-        const cache = readCodexApiKeyUsageCache();
-        const remoteAccounts = accounts.filter(account => cache[account.id]?.summary?.cockpit);
-        let index = 0;
         try {
+          const cache = readCodexApiKeyUsageCache();
+          const remoteAccounts = accounts.filter(account => cache[account.id]?.summary?.cockpit);
+          let index = 0;
           await Promise.all(Array.from({ length: 2 }, async () => {
-            while (active && !document.hidden && index < remoteAccounts.length) {
+            while (canContinue() && index < remoteAccounts.length) {
               await refreshApiKeyUsage(remoteAccounts[index++]);
             }
           }));
         } finally { running = false; }
       };
-      const timer = window.setInterval(() => { void refresh().catch(() => {}); }, 30_000);
-      return () => { active = false; window.clearInterval(timer); };
+      return subscribeVisibleInterval((canContinue) => { void refresh(canContinue).catch(() => {}); }, 30_000);
     }, [accounts, refreshApiKeyUsage]);
 
     useEffect(() => {

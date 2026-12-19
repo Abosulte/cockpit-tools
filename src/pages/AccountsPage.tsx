@@ -1,3 +1,4 @@
+import { guideAdded, guideUsed } from '../components/account-guide/model';
 import { AccountCard, useModernAccounts } from '../components/platform/AccountAppearance';
 import { browserErrorKey } from '../services/authorizationBrowserService';
 import { openProxyManagement } from '../utils/proxyManagementNavigation'
@@ -113,6 +114,7 @@ import {
 import {
   accountMatchesTagFilters,
   accountMatchesTypeFilters,
+  accountVerificationReason,
   buildAccountTierCounts,
   buildAccountTierFilterOptions,
   collectAvailableAccountTags,
@@ -232,7 +234,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
 
   const getVerificationBadge = useCallback((account: Account) => {
     // 优先从 disabled_reason 读（新版），回退到验证历史（旧数据兼容）
-    const reason = account.disabled_reason || verificationStatusMap[account.id]
+    const reason = accountVerificationReason(account, verificationStatusMap)
     if (reason === 'tos_violation') {
       return { label: t('wakeup.errorUi.tosViolationTitle', 'TOS'), className: 'is-tos-violation' }
     }
@@ -1012,7 +1014,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       const isDisabled = account.disabled
       const isForbidden = Boolean(account.quota?.is_forbidden)
       const hasWarning = Boolean(refreshWarnings[account.email])
-      const verificationReason = account.disabled_reason || verificationStatusMap[account.id]
+      const verificationReason = accountVerificationReason(account, verificationStatusMap)
       const hasVerificationIssue =
         verificationReason === 'verification_required' || verificationReason === 'tos_violation'
       const needsReauth = isAccountNeedsReauth(account, verificationStatusMap)
@@ -1279,8 +1281,9 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     setDraggedGroupId(null)
   }
 
+  const [guideLoaded, setGuideLoaded] = useState(false)
   useEffect(() => {
-    fetchAccounts()
+    void fetchAccounts().then(() => setGuideLoaded(true))
     fetchCurrentAccount(antigravityRuntimeTarget)
     loadDisplayGroups()
 
@@ -1297,6 +1300,16 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       }
       if (payload === 'account_restored' || payload === 'import_from_json') {
         await fetchAccounts({ background: true, fresh: true })
+        return
+      }
+      if (
+        payload === 'auto_import_from_local' ||
+        payload === 'external_credential_sync' ||
+        payload === 'agy_powertools_sync' ||
+        payload === 'ws_switch_account'
+      ) {
+        await fetchAccounts({ background: true, fresh: true })
+        await fetchCurrentAccount(antigravityRuntimeTarget, { fresh: true })
         return
       }
       await fetchAccounts()
@@ -1345,6 +1358,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     try {
       const account = await authorize()
       if (oauthAttemptRef.current === attempt) {
+        guideAdded('antigravity', account)
         setAddStatus('success')
         setAddMessage(t('messages.actionSuccess', { action: t('modals.addAccount.title') }))
         setTimeout(() => {
@@ -1362,9 +1376,19 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       })
     } catch (error) {
       if (oauthAttemptRef.current !== attempt) return
+      // Browser launch can fail after a manual callback consumed the sender.
+      // Keep the attempt locked until the old backend flow is discarded.
+      await accountService.cancelOAuthLogin().catch(() => {})
+      if (oauthAttemptRef.current !== attempt) return
       oauthAttemptRef.current = null
       const rawError = String(error)
       const reason = rawError.replace(/^Error:\s*/, '')
+      // Ignore late acknowledgements for this consumed callback.
+      oauthUrlRef.current = ''
+      setOauthUrl('')
+      setOauthUrlCopied(false)
+      setOauthCallbackInput('')
+      setOauthCallbackSubmitting(false)
       setAddStatus('error')
       setAddMessage(t('accounts.oauth.failed', {
         error: reason.startsWith('AUTHORIZATION_BROWSER_') ? t(browserErrorKey(reason)) : rawError,
@@ -1390,26 +1414,31 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [showColorPicker])
 
+  // Keep the Tauri listener registered while form state changes. Re-subscribing
+  // on each render leaves a gap in which a one-shot callback can be lost.
+  const runOAuthAddRef = useRef(runOAuthAdd)
+  useEffect(() => {
+    runOAuthAddRef.current = runOAuthAdd
+  }, [runOAuthAdd])
+
+  const completeReceivedOAuth = useCallback(() => {
+    if (!showAddModalRef.current || addTabRef.current !== 'oauth' || !oauthUrlRef.current) return
+    void runOAuthAddRef.current(() => accountService.completeOAuthLogin(
+      buildAntigravityAccountNoteUpdate(oauthAccountNoteFormRef.current),
+    ))
+  }, [])
+
   useEffect(() => {
     const stopUrl = subscribeTauriEvent<string>('oauth-url-generated', (event) => {
       setOauthUrl(String(event.payload || ''))
     })
-
-    const stopCallback = subscribeTauriEvent('oauth-callback-received', () => {
-      if (!showAddModalRef.current) return
-      if (addTabRef.current !== 'oauth') return
-      if (!oauthUrlRef.current) return
-
-      void runOAuthAdd(() => accountService.completeOAuthLogin(
-        buildAntigravityAccountNoteUpdate(oauthAccountNoteFormRef.current),
-      ))
-    })
+    const stopCallback = subscribeTauriEvent('oauth-callback-received', completeReceivedOAuth)
 
     return () => {
       stopUrl()
       stopCallback()
     }
-  }, [runOAuthAdd])
+  }, [completeReceivedOAuth])
 
   useEffect(() => {
     if (!showAddModal || addTab !== 'oauth' || oauthUrl) return
@@ -1714,6 +1743,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     try {
       if (client === 'cli') {
         const account = await accountService.switchAntigravityCli(launchAccountId, launch, options)
+        guideUsed('antigravity', launchAccountId)
         setMessage({ text: t('messages.switched', { email: maskAccountText(account.email) }) })
         return
       }
@@ -1728,6 +1758,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       if (sshError) messages.push(t('antigravity.ssh.failed'))
       setMessage({ text: messages.join(' · '), tone: incomplete.length || sshError ? 'error' : undefined })
       if (launchError) throw new AntigravityPostSwitchLaunchError(launchError)
+      guideUsed('antigravity', launchAccountId)
     } finally {
       void Promise.allSettled([
         fetchAccounts(), fetchCurrentAccount('antigravity'), fetchCurrentAccount('antigravity_ide'),
@@ -1877,6 +1908,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
         setAddStatus('error')
         setAddMessage(t('modals.import.noAccountsFound'))
       } else {
+        guideAdded('antigravity', imported)
         setAddStatus('success')
         setAddMessage(t('messages.importSuccess', { count: imported.length }))
         setTimeout(() => {
@@ -1908,6 +1940,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
         setAddMessage([success, t('accounts.groups.error.addFailed', { error: String(error) })].join('\n'))
         return
       }
+      guideAdded('antigravity', imported)
       setAddStatus('success')
       setAddMessage(success)
       setTimeout(() => {
@@ -1951,6 +1984,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       messages.push(t('messages.importPartialFailed', { failCount: failed.length, failList }))
     }
     const incomplete = groupError || failed.length > 0
+    if (!incomplete) guideAdded('antigravity', imported, !closeOnSuccess)
     setAddStatus(incomplete ? 'error' : 'success')
     setAddMessage(messages.join('\n'))
     if (!incomplete && closeOnSuccess) {
@@ -2028,6 +2062,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
           (account) => !knownAccountIds.has(account.id),
         )
         await assignAccountsToAddTargetGroup(imported)
+        guideAdded('antigravity', imported)
       }
       if (count === 0) {
         setAddStatus('error')
@@ -2111,11 +2146,16 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     const callbackUrl = oauthCallbackInput.trim()
     if (!callbackUrl) return
 
+    const waiting = oauthAttemptRef.current
     setOauthCallbackSubmitting(true)
     setOauthCallbackError(null)
     try {
       await accountService.submitOAuthCallbackUrl(callbackUrl)
+      // The command also confirms receipt. runOAuthAdd deduplicates the event
+      // and this acknowledgement, whichever arrives first.
+      if (!waiting && oauthUrlRef.current === oauthUrl) completeReceivedOAuth()
     } catch (e) {
+      if (oauthUrlRef.current !== oauthUrl) return
       setOauthCallbackError(String(e).replace(/^Error:\s*/, ''))
       setOauthCallbackSubmitting(false)
     }
@@ -2580,7 +2620,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       const disabledTitle = isDisabled
         ? `${t('accounts.status.disabled')}${account.disabled_reason ? `: ${account.disabled_reason}` : ''}`
         : ''
-      const rawVerificationReason = account.disabled_reason || verificationStatusMap[account.id]
+      const rawVerificationReason = accountVerificationReason(account, verificationStatusMap)
       const verificationReason =
         rawVerificationReason === 'subscription_required' && hasValidModels
           ? undefined
@@ -2805,7 +2845,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
               </button>
               <button
                 className={`card-action-btn ${!isCurrent ? 'success' : ''}`}
-                onClick={() => handleSwitch(account.id)}
+                data-guide-use={account.id} onClick={() => handleSwitch(account.id)}
                 disabled={!!switching}
                 title={
                   isCurrent
@@ -2993,6 +3033,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
             <button
               type="button"
               className={styles.switchBtn}
+              data-guide-use={account.id}
               onClick={(e) => {
                 e.stopPropagation()
                 handleSwitch(account.id)
@@ -3172,7 +3213,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       const disabledTitle = account.disabled
         ? `${t('accounts.status.disabled')}${account.disabled_reason ? `: ${account.disabled_reason}` : ''}`
         : ''
-      const rawVerificationReason = account.disabled_reason || verificationStatusMap[account.id]
+      const rawVerificationReason = accountVerificationReason(account, verificationStatusMap)
       const verificationReason =
         rawVerificationReason === 'subscription_required' && hasValidModels
           ? undefined
@@ -3356,7 +3397,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
               )}
               <button
                 className={`action-btn ${!isCurrent ? 'success' : ''}`}
-                onClick={() => handleSwitch(account.id)}
+                data-guide-use={account.id} onClick={() => handleSwitch(account.id)}
                 disabled={!!switching}
                 title={
                   isCurrent
@@ -3581,6 +3622,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     includeExportSensitiveNotesRef,
     isCustomSortActive,
     loading,
+    guideReady: guideLoaded && !loading && !storeError,
     locale,
     maskAccountText,
     message,

@@ -1,3 +1,4 @@
+import { guideUsed } from '../components/account-guide/model';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, Crosshair, Sparkles } from 'lucide-react';
 import { PlatformOverviewTabsHeader, PlatformOverviewTab } from '../components/platform/PlatformOverviewTabsHeader';
@@ -100,6 +101,7 @@ export function WorkbuddyAccountsPage() {
   const [creditAccountId, setCreditAccountId] = useState<string | null>(null);
   const [launchAccountId, setLaunchAccountId] = useState<string | null>(null);
   const [probeAccountId, setProbeAccountId] = useState<string | null>(null);
+  const [probeOpen, setProbeOpen] = useState(false);
   const [probeVersion, setProbeVersion] = useState(0);
   const store = useWorkbuddyAccountStore();
 
@@ -196,11 +198,12 @@ export function WorkbuddyAccountsPage() {
       </button>
     ),
     // 每张卡片操作栏里的探测入口：点一下直接带上该账号打开探测弹窗
+    onBatchProbe: () => { setProbeAccountId(null); setProbeOpen(true); },
     renderCardActionExtra: (account) => (
       <button
         type="button"
         className="card-action-btn"
-        onClick={() => setProbeAccountId(account.id)}
+        onClick={() => { setProbeOpen(false); setProbeAccountId(account.id); }}
         title={page.t('workbuddy.modelProbe.title')}
         aria-label={page.t('workbuddy.modelProbe.title')}
         aria-haspopup="dialog"
@@ -260,6 +263,7 @@ export function WorkbuddyAccountsPage() {
             void refreshWorkbuddyLogLimits(true);
           }}
         />
+
       )}
       {creditAccount && (
         <WorkbuddyCreditsDialog
@@ -275,16 +279,20 @@ export function WorkbuddyAccountsPage() {
           accountLabel={page.maskAccountText(getWorkbuddyAccountDisplayEmail(launchAccount))}
           maskAccountText={page.maskAccountText}
           badge={launchPlan && <span className={`tier-badge account-picker-plan ${launchPlan.className}`}>{launchPlan.label}</span>}
-          onLaunchOriginal={() => store.switchAccount(launchAccount.id)}
+          onLaunchOriginal={async () => {
+            await store.switchAccount(launchAccount.id);
+            guideUsed('workbuddy', launchAccount.id);
+          }}
           onClose={() => setLaunchAccountId(null)}
         />
       )}
-      {probeAccountId && (
+      {(probeOpen || probeAccountId) && (
         <WorkbuddyModelProbeModal
           accounts={store.accounts}
           currentAccountId={store.currentAccountId}
+          selectedAccountIds={Array.from(page.selected)}
           lockedAccountId={probeAccountId}
-          onClose={() => setProbeAccountId(null)}
+          onClose={() => { setProbeOpen(false); setProbeAccountId(null); }}
         />
       )}
     </div>

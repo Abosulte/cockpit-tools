@@ -1071,7 +1071,6 @@ fn acp_aborted_antigravity_launch_clears_only_ephemeral_credentials() {
             Some(files.clone()),
             root.path().join("nonexistent-fixture-cli"),
             true,
-            false,
         )
     };
     // A configuration failure after the OAuth write must also clear the files.
@@ -1422,4 +1421,105 @@ async fn acp_concurrent_identical_tool_prompts_share_one_response_until_delivery
         assert_eq!(one["output"].as_array().unwrap().iter().filter(|item|item["type"]=="function_call").count(),1);
         reg.shutdown().await;
     }
+}
+
+#[tokio::test]
+async fn acp_inline_compaction_recovers_trimmed_history_without_executing_old_tools() {
+    for platform in ["workbuddy", "antigravity"] {
+        let root = tempfile::tempdir().unwrap();
+        let (_keep, stop) = watch::channel(false);
+        let stop = StopSignal(stop);
+        let owner = Owner { caller_id: "api".into(), thread_id: "trimmed-history".into() };
+        let reg = registry(root.path());
+        let mut config = shared(platform, "fixture-account");
+        let first = committed(&reg, &owner, config.clone(), pending_request(platform), &stop).await;
+        let call = first["output"].as_array().unwrap().iter().find(|v| v["type"] == "function_call").unwrap();
+        config.inline_summary = true;
+        let body = json!({"model":format!("{platform}/fixture-model"), "tools":[], "tool_choice":"none",
+            "input":[{"role":"user","content":"shortened initial goal"}, call,
+                {"type":"function_call_output","call_id":call["call_id"],"output":"PRIVATE".repeat(6000)},
+                {"role":"user","content":"CONTEXT CHECKPOINT COMPACTION"}]});
+        let summary = committed(&reg, &owner, config, body, &stop).await;
+        let out = summary["output"].as_array().unwrap();
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0]["type"], "message");
+        assert!(!out[0].to_string().contains("PRIVATE"));
+        reg.shutdown().await;
+    }
+}
+
+#[tokio::test]
+async fn acp_removed_member_releases_the_choice_and_transfers_the_same_thread() {
+    use super::super::super::{
+        contract::{Caller, Host, RequestReport, Route, RouteRequest, WorkbuddyDelegateSelection},
+        identity::thread_choice, server,
+    };
+    use futures_util::future::BoxFuture;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct Pool {
+        fixture: TransportHost,
+        removed: AtomicBool,
+    }
+    impl Host for Pool {
+        fn antigravity_fixture(&self) -> bool { true }
+        fn authorize<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Caller, ServiceError>> {
+            self.fixture.authorize(key)
+        }
+        fn route<'a>(&'a self, caller: &'a Caller, request: RouteRequest) -> BoxFuture<'a, Result<Route, ServiceError>> {
+            self.fixture.route(caller, request)
+        }
+        fn models<'a>(&'a self, caller: &'a Caller) -> BoxFuture<'a, Result<Value, ServiceError>> {
+            self.fixture.models(caller)
+        }
+        fn record(&self, report: RequestReport) -> BoxFuture<'_, ()> {
+            self.fixture.record(report)
+        }
+        fn thread_choice_removed<'a>(&'a self, _: &'a Caller, account: &'a str) -> BoxFuture<'a, Result<bool, ServiceError>> {
+            Box::pin(async move { Ok(self.removed.load(Ordering::SeqCst) && account.ends_with(":fixture-account")) })
+        }
+        fn workbuddy_delegate_route<'a>(
+            &'a self, caller: &'a Caller, model: &'a str, pinned: Option<&'a str>,
+            required: bool, effort: Option<&'a str>, excluded: &'a [String],
+        ) -> BoxFuture<'a, Result<Option<WorkbuddyDelegateSelection>, ServiceError>> {
+            Box::pin(async move {
+                assert!(excluded.is_empty(), "should select an eligible account on the first attempt");
+                let removed = self.removed.load(Ordering::SeqCst);
+                if removed && required {
+                    return Err(error(403, "antigravity_acp_model_unavailable", "No active member"));
+                }
+                if !removed { assert!(required); }
+                let first = format!("{}-oauth:fixture-account", model.split('/').next().unwrap());
+                let retired = [first];
+                self.fixture.workbuddy_delegate_route(caller, model, pinned, required, effort,
+                    if removed { &retired } else { excluded }).await
+            })
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("identity.sqlite");
+    let pool = Arc::new(Pool { fixture: TransportHost(None), removed: AtomicBool::new(false) });
+    let mut gateway = server::start("127.0.0.1:0".parse().unwrap(), pool.clone(), path.clone(), Default::default()).await.unwrap();
+    let mut db = rusqlite::Connection::open(path).unwrap();
+    let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(15)).build().unwrap();
+    for platform in ["antigravity", "workbuddy"] {
+        let thread = uuid::Uuid::new_v4().to_string();
+        let model = format!("{platform}/fixture-model");
+        pool.removed.store(false, Ordering::SeqCst);
+        thread_choice::set(&mut db, "fixture-key", &thread, 0, Some(&format!("{platform}-oauth:fixture-account"))).unwrap().unwrap();
+        let send = |input: &str| client.post(format!("http://{}/v1/responses", gateway.addr))
+            .bearer_auth("fixture-key").header("thread-id", &thread).header("session-id", &thread)
+            .json(&json!({"model":model, "input":input})).send();
+        let first = send("first pool request").await.unwrap().error_for_status().unwrap();
+        let _: Value = first.json().await.unwrap();
+        pool.removed.store(true, Ordering::SeqCst);
+        let reply = send("switch pool member").await.unwrap();
+        let status = reply.status();
+        let text = reply.text().await.unwrap();
+        assert_eq!(status, 200, "{platform} {text}");
+        assert!(text.contains("continued on secondary"), "{platform} {text}");
+        let saved = thread_choice::read(&db, "fixture-key", &thread).unwrap();
+        assert_eq!((saved.account, saved.revision), (None, 2));
+    }
+    gateway.shutdown(Duration::from_secs(3)).await.unwrap();
 }
